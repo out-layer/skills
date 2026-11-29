@@ -313,6 +313,9 @@ S=<the seed whose account is your wallet contract>; NEW=<your fingerprint>
 curl -s -H "Authorization: Bearer near:$(tok $S)" $API/wallet/v1/policy \
   | jq --arg h "$NEW" '{wallet_id, rules, approval, capabilities, refund_addresses,
       authorized_key_hashes: [$h]} | with_entries(select(.value != null))' > new.json
+# Before signing, hold the ciphertext to the text you sent: verifyPolicyStatement of
+# @outlayer/sdk checks the keystore's statement in this answer (the OutLayer site does it
+# for the owner). Without that check, store the policy on the site instead.
 ENC=$(curl -s -X POST -H "Authorization: Bearer near:$(tok $S)" -H 'Content-Type: application/json' \
   -d @new.json $API/wallet/v1/encrypt-policy | jq -r .encrypted_base64)
 ARGS=$(curl -s -X POST -H "Authorization: Bearer near:$(tok $S)" -H 'Content-Type: application/json' \
@@ -337,7 +340,7 @@ the operation ends.
 import { WalletContract } from '@outlayer/sdk';
 
 const contract = new WalletContract({ account, key, teePublicKey });
-// For testnet add: baseUrl: 'https://testnet-api.outlayer.ai'
+// For testnet add: network: 'testnet'
 
 const op = { kind: 'transfer', to: 'bob.near', amount: '1000000000000000000000000' } as const; // 1 NEAR
 const state = await contract.run('pay-1', op);
@@ -374,8 +377,8 @@ This set is exhaustive.
 | `awaiting_signature` | Prepared: `message` is the wallet contract's request and `tee_half` the enclave's signature over it. Usage is counted | Check that `message` is your operation (below), sign your half, relay. `run` does it |
 | `relayed` | The transaction `tx_hash` was sent; its outcome is not recorded | Read the operation with `get(id)`; the read settles it |
 | `success` | The request executed on chain. For `swap` and `cross_chain_withdraw` it says the input reached 1Click; read again for `route_status` | Done |
-| `failed` | The chain refused; `result` carries its failure | Read the failure. The same thing again is a new operation under a new id |
-| `closed` | Ended with nothing sent, for `reason`: the vote was rejected or expired, an approval was not used within its 24 hours, a prepared request was not relayed within ten minutes, its transaction never reached the chain in that time, or the node refused it three times | Read `reason`. Start a new operation under a new id |
+| `failed` | The chain refused; `result` carries its failure | Read the failure. The same thing again is a new operation under a new id, taken once the request's time has ended (`409 operation_waiting`, §7) |
+| `closed` | Ended with nothing sent, for `reason`: the vote was rejected or expired, an approval was not used within its 24 hours, a prepared request was not relayed within ten minutes, its transaction never reached the chain in that time, or the node refused it three times | Read `reason`. Start a new operation under a new id; after a close that came once `tee_half` was handed out, that is once the request's time has ended (`409 operation_waiting`, §7) |
 
 - The vote lives 24 hours, and an approval is good within them only: ask
   again under the same id before they end, or the operation is closed. Do not
@@ -383,7 +386,10 @@ This set is exhaustive.
   learn the vote ended.
 - **Relay within ten minutes.** A prepared request that is not relayed within ten
   minutes is `closed`, and what it counted stays counted.
-- Nothing is retried on your behalf. A failed or closed operation is over.
+- Nothing is retried on your behalf. A failed or closed operation is over,
+  but one that was handed `tee_half` holds the wallet until its request's time
+  ends: ten minutes from its `created_at_ns`, and 30 seconds more for the
+  chain's clock. Until then a new id is refused with `409 operation_waiting`.
 - **After a restart, read what is under way**: `GET /wallet/contract/v1/operations` (signed like the rest, empty body) lists your operations that are not over. Continue each by its status.
 - The owner's webhook, when the policy names one, receives `operation_updated` on each change of status.
 
@@ -649,6 +655,8 @@ is the client's own check, and nothing was signed.
 | 409 | `conflict` | yes | The nonce was taken: sign again with a new nonce. Or the `id` was used for another content: take a new id |
 | 409 | `wallet_busy` | yes, later | Another operation is using this wallet; one runs at a time |
 | 409 | `conflict` (votes) | later | 20 operations already wait for the approvers. Wait for a vote to end |
+| 409 | `operation_waiting` | later | Another operation of this wallet was handed `tee_half`, did not succeed, and is within its ten minutes from `created_at_ns` and 30 seconds more: a wallet has one prepared request at a time. `waiting_operation_id` names it (SDK: `waitingOperationId`). Read it by that id, relay it if it is still wanted, or ask again once its time has ended; there is no cancel. Your own id continues |
+| 503 | `upstream_unavailable` | yes, later | A swap or a withdrawal to another chain whose quote could not be counted against the wallet's budget: nothing was prepared |
 | 400 | `insufficient_balance` | after funding | A swap or a withdrawal to another chain sends more than the wallet contract holds inside NEAR Intents |
 | 429 | `rate_limited` | later | Too many quotes for this wallet |
 | 429 | `operation_limit_reached` | after `Retry-After` | The wallet's counted ceiling on operations is reached |
