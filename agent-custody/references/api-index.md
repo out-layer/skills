@@ -151,7 +151,7 @@ Base URL: `https://api.outlayer.ai`
 | `session_required` | The route for the owner's dashboard (`pending_approvals_by_pubkey`) was called without an owner's session. One approval by its id (`approval/{id}`) needs none. Not an agent's route: use `GET /wallet/v1/pending_approvals` with your `wk_` key |
 | `not_wallet_owner` | The signed-in owner asked about a wallet whose policy another account owns |
 | `policy_denied` | Operation blocked by policy rules |
-| `wallet_frozen` | Wallet frozen by controller |
+| `wallet_frozen` | Wallet frozen: by its owner, or by its policy |
 | `insufficient_balance` | Not enough funds |
 | `storage_not_registered` | HTTP 400: `/intents/withdraw` of a NEP-141 to an account with no storage on the token contract. Register the receiver with `{"token":"<contract>","account_id":"<receiver>"}` (without `account_id` it registers your own wallet) and retry, or withdraw to a registered `to`: `POST /wallet/v1/intents/storage-deposit` pays from your intents wNEAR, `POST /wallet/v1/storage-deposit` pays in NEAR from the wallet's own account. Nothing moved |
 | `recipient_not_found` | HTTP 400: `/intents/withdraw` of native NEAR to a named account that does not exist — `native_withdraw` would burn the wNEAR. Nothing moved |

@@ -309,10 +309,11 @@ S=<the seed whose account is your wallet contract>; NEW=<your fingerprint>
 
 # The policy as stored, with your key as the wallet's only key (add other machines'
 # fingerprints to the list to keep them). GET /policy does not return the webhook URL:
-# if the policy has one, add "webhook_url" to new.json by hand.
+# if the policy has one, add "webhook_url" to new.json by hand. `policy_frozen` is the
+# policy's own freeze: sent back as `frozen` it stays; lifting it is the owner's call.
 curl -s -H "Authorization: Bearer near:$(tok $S)" $API/wallet/v1/policy \
   | jq --arg h "$NEW" '{wallet_id, rules, approval, capabilities, refund_addresses,
-      authorized_key_hashes: [$h]} | with_entries(select(.value != null))' > new.json
+      frozen: .policy_frozen, authorized_key_hashes: [$h]} | with_entries(select(.value != null))' > new.json
 # Before signing, hold the ciphertext to the text you sent: verifyPolicyStatement of
 # @outlayer/sdk checks the keystore's statement in this answer (the OutLayer site does it
 # for the owner). Without that check, store the policy on the site instead.
@@ -649,7 +650,7 @@ is the client's own check, and nothing was signed.
 | 400 | `upstream_rejected`, `no_liquidity`, `unsupported_token`, `unsupported_chain` | no | What 1Click answered to the quote. Change the route |
 | 401 | `invalid_signature` | after fixing | The request is not signed by the key in your wallet contract's pair, the timestamp is outside 120 s, or the account is no wallet's wallet contract. On `relay`: `agent_half` is not your signature over this operation's request. Check the clock, the account, the signed bytes |
 | 403 | `policy_denied` | no | The policy refuses it, or the wallet has no policy stored by its owner; `message` says why. Tell the owner; do not split the operation or send it another way |
-| 403 | `wallet_frozen` | no | The owner froze the wallet. Tell the owner |
+| 403 | `wallet_frozen` | no | The wallet is frozen: by the owner, or by its policy (under a lock only the approvers lift that one). Tell the owner |
 | 403 | `wallet_contract_refused` | no | The enclave does not serve the account as your wallet contract: its build is not an approved one, it has an extension, signatures are switched off, or its pair is not this wallet's; `message` says which. Tell the owner |
 | 404 | `request_not_found` | no | No operation under this id (`GET`, `relay`), or no setup was opened (`GET /wallet/v1/contract/setup`) |
 | 409 | `conflict` | yes | The nonce was taken: sign again with a new nonce. Or the `id` was used for another content: take a new id |
