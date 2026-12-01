@@ -297,7 +297,29 @@ const signature = b58(sign(null, Buffer.from(`auth:${seed}:${timestamp}:@owner`)
 console.log(Buffer.from(JSON.stringify({ account_id: account, seed, pubkey: public_key, timestamp, signature, master: 'owner' })).toString('base64url'));
 ```
 
+`policy-text.mjs` needs `@outlayer/sdk` 0.1.0-alpha.5 or later (`npm i @outlayer/sdk@^0.1.0-alpha.5`).
+
+```js
+// policy-text.mjs <answer.json> <ciphertext> <wallet_pubkey> — prints the policy text an approved
+// keystore stated for this ciphertext and this wallet; exits 1, printing nothing, when it did not.
+import { readFileSync } from 'node:fs';
+import { verifyPolicyStatement } from '@outlayer/sdk';
+const [file, encryptedData, walletPubkey] = process.argv.slice(2);
+try {
+  process.stdout.write(await verifyPolicyStatement(JSON.parse(readFileSync(file, 'utf8')), {
+    walletPubkey, encryptedData,
+    keystoreDaoId: process.env.KEYSTORE_DAO ?? 'dao.outlayer.near',
+    rpcUrl: process.env.NEAR_RPC ?? 'https://rpc.mainnet.fastnear.com',
+  }));
+} catch (e) { console.error(`not the keystore's statement: ${e.message}`); process.exit(1); }
+```
+
+Save the block below as `rotate.sh`, fill in the placeholders and run `bash rotate.sh`: it
+stops at the first check that fails (`set -e`), so nothing after it is built, signed or stored.
+Pasted into an interactive shell, `set -e` closes that shell instead.
+
 ```bash
+set -e
 API=https://api.outlayer.ai; OWNER=alice.near
 export OWNER_KEY_FILE=~/.near-credentials/mainnet/$OWNER.json   # the owner's own key file
 tok() { node owner-token.mjs "$OWNER" "$1"; }
@@ -307,27 +329,55 @@ tok() { node owner-token.mjs "$OWNER" "$1"; }
 for s in 0 1 2 3 4; do echo "$s: $(curl -s -H "Authorization: Bearer near:$(tok $s)" $API/wallet/v1/contract | jq -r '.account_id // .error')"; done
 S=<the seed whose account is your wallet contract>; NEW=<your fingerprint>
 
-# The policy as stored, with your key as the wallet's only key (add other machines'
-# fingerprints to the list to keep them). GET /policy does not return the webhook URL:
-# if the policy has one, add "webhook_url" to new.json by hand. `policy_frozen` is the
-# policy's own freeze: sent back as `frozen` it stays; lifting it is the owner's call.
-curl -s -H "Authorization: Bearer near:$(tok $S)" $API/wallet/v1/policy \
-  | jq --arg h "$NEW" '{wallet_id, rules, approval, capabilities, refund_addresses,
-      frozen: .policy_frozen, authorized_key_hashes: [$h]} | with_entries(select(.value != null))' > new.json
-# Before signing, hold the ciphertext to the text you sent: verifyPolicyStatement of
-# @outlayer/sdk checks the keystore's statement in this answer (the OutLayer site does it
-# for the owner). Without that check, store the policy on the site instead.
-ENC=$(curl -s -X POST -H "Authorization: Bearer near:$(tok $S)" -H 'Content-Type: application/json' \
-  -d @new.json $API/wallet/v1/encrypt-policy | jq -r .encrypted_base64)
-ARGS=$(curl -s -X POST -H "Authorization: Bearer near:$(tok $S)" -H 'Content-Type: application/json' \
-  -d "$(jq -nc --arg e "$ENC" --arg c "$OWNER" '{encrypted_data:$e, caller:$c}')" $API/wallet/v1/sign-policy \
-  | jq -c --arg e "$ENC" '{wallet_pubkey:("ed25519:"+.public_key_hex), encrypted_data:$e, wallet_signature:.signature_hex, version, locked, valid_until}')
+# The policy in force, from the chain: its ciphertext from the contract, opened by the
+# keystore with its statement. GET /policy is the API's copy; a rewrite built from it keeps
+# whatever the API answers, a freeze it leaves out included.
+ADDR=$(curl -s -H "Authorization: Bearer near:$(tok $S)" "$API/wallet/v1/address?chain=near")
+WID=$(jq -r .wallet_id <<<"$ADDR"); WPK="ed25519:$(jq -r .address <<<"$ADDR")"
+CUR=$(curl -s https://rpc.mainnet.fastnear.com -H 'Content-Type: application/json' -d "$(jq -nc --arg a "$(jq -nc --arg k "$WPK" '{wallet_pubkey:$k}' | base64 | tr -d '\n')" \
+  '{jsonrpc:"2.0", id:1, method:"query", params:{request_type:"call_function", finality:"final", account_id:"outlayer.near", method_name:"get_wallet_policy", args_base64:$a}}')" \
+  | jq -r '.result.result | implode | fromjson | .encrypted_data')
+curl -s -X POST -H "Authorization: Bearer near:$(tok $S)" -H 'Content-Type: application/json' \
+  -d "$(jq -nc --arg e "$CUR" '{encrypted_data:$e}')" $API/wallet/v1/open-policy > opened.json
+# The text the keystore stated for $CUR and $WPK; the answer's own policy_json is not read.
+node policy-text.mjs opened.json "$CUR" "$WPK" > current.json
+# The new policy: the one in force, its own `frozen` and webhook included, with your key as
+# the wallet's only key (add other machines' fingerprints to the list to keep them).
+jq --arg w "$WID" --arg h "$NEW" '{wallet_id:$w, rules, approval, capabilities,
+    webhook_url, refund_addresses, frozen, authorized_key_hashes: [$h]} | with_entries(select(.value != null or .key == "rules"))' current.json > new.json
+curl -s -X POST -H "Authorization: Bearer near:$(tok $S)" -H 'Content-Type: application/json' \
+  -d @new.json $API/wallet/v1/encrypt-policy > encrypted.json
+ENC=$(jq -r .encrypted_base64 encrypted.json)
+# Before signing: the text the keystore stated for $ENC is the policy you sent, member for member.
+node policy-text.mjs encrypted.json "$ENC" "$WPK" > stated.json
+members() { jq -S 'del(.wallet_id, .version) | with_entries(select(.value != null and .value != false))' "$1"; }
+diff <(members new.json) <(members stated.json)
+curl -s -X POST -H "Authorization: Bearer near:$(tok $S)" -H 'Content-Type: application/json' \
+  -d "$(jq -nc --arg e "$ENC" --arg c "$OWNER" '{encrypted_data:$e, caller:$c}')" $API/wallet/v1/sign-policy > signed.json
+# A locked policy answers pending_approval: the approvers vote, and the signature is on the request after.
+jq -e 'has("signature_hex")' signed.json >/dev/null \
+  || { echo "locked: the approvers decide approval $(jq -r .approval_id signed.json)"; exit 1; }
+ARGS=$(jq -c --arg e "$ENC" '{wallet_pubkey:("ed25519:"+.public_key_hex), encrypted_data:$e, wallet_signature:.signature_hex, version, locked, unfreeze, valid_until}' signed.json)
 near contract call-function as-transaction outlayer.near store_wallet_policy json-args "$ARGS" \
   prepaid-gas '100 Tgas' attached-deposit '0.1 NEAR' sign-as $OWNER network-config mainnet sign-with-keychain send
 
 ```
 
-On testnet: `https://testnet-api.outlayer.ai`, `outlayer.testnet`, `network-config testnet`.
+On testnet: `https://testnet-api.outlayer.ai`, `outlayer.testnet`, `network-config testnet`, and for
+`policy-text.mjs` `KEYSTORE_DAO=dao.outlayer.testnet NEAR_RPC=https://rpc.testnet.fastnear.com`.
+
+### A freeze under a lock (the owner's)
+
+`freeze_wallet` on the policy contract is the owner's instant brake. While the
+policy is locked, `unfreeze_wallet` is refused: the freeze is lifted by a policy
+change filed with `"unfreeze": true` on `POST /wallet/v1/sign-policy`. The
+approvers vote on it with the rest of the change, and the lock stays. Once their
+quorum is met, `GET /wallet/v1/requests/{request_id}` carries the signed write
+with `unfreeze`; the owner sends `store_wallet_policy` with every field of it.
+A freeze moves the policy's version on, so a change filed before the freeze is
+out of date and is filed again. On the OutLayer site: Edit Policy, "Lift the
+freeze with this change". If you are the agent, tell the owner; you do not
+lift a freeze.
 
 ## 3. Ask for an operation
 
@@ -650,7 +700,7 @@ is the client's own check, and nothing was signed.
 | 400 | `upstream_rejected`, `no_liquidity`, `unsupported_token`, `unsupported_chain` | no | What 1Click answered to the quote. Change the route |
 | 401 | `invalid_signature` | after fixing | The request is not signed by the key in your wallet contract's pair, the timestamp is outside 120 s, or the account is no wallet's wallet contract. On `relay`: `agent_half` is not your signature over this operation's request. Check the clock, the account, the signed bytes |
 | 403 | `policy_denied` | no | The policy refuses it, or the wallet has no policy stored by its owner; `message` says why. Tell the owner; do not split the operation or send it another way |
-| 403 | `wallet_frozen` | no | The wallet is frozen: by the owner, or by its policy (under a lock only the approvers lift that one). Tell the owner |
+| 403 | `wallet_frozen` | no | The wallet is frozen: by the owner, or by its policy. Under a lock either freeze is lifted only with the approvers' quorum. Tell the owner |
 | 403 | `wallet_contract_refused` | no | The enclave does not serve the account as your wallet contract: its build is not an approved one, it has an extension, signatures are switched off, or its pair is not this wallet's; `message` says which. Tell the owner |
 | 404 | `request_not_found` | no | No operation under this id (`GET`, `relay`), or no setup was opened (`GET /wallet/v1/contract/setup`) |
 | 409 | `conflict` | yes | The nonce was taken: sign again with a new nonce. Or the `id` was used for another content: take a new id |
