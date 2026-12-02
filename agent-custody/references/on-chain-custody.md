@@ -241,7 +241,10 @@ If any fails, do not use the key and tell the owner.
   old contract do not follow, so say that before they choose it.
 - If your key may have leaked, tell the owner at once. The owner freezes the
   wallet, sets up another agent on another account and moves the assets
-  there. The key of one wallet is always the same key.
+  there. Under a locked policy the owner cannot lift that freeze alone: the
+  approvers' quorum lifts it with a policy write that carries `unfreeze`,
+  and the assets move after that. The key of one wallet is always the same
+  key.
 
 ### On a new machine, without the old files
 
@@ -373,7 +376,9 @@ policy is locked, `unfreeze_wallet` is refused: the freeze is lifted by a policy
 change filed with `"unfreeze": true` on `POST /wallet/v1/sign-policy`. The
 approvers vote on it with the rest of the change, and the lock stays. Once their
 quorum is met, `GET /wallet/v1/requests/{request_id}` carries the signed write
-with `unfreeze`; the owner sends `store_wallet_policy` with every field of it.
+with `unfreeze`; the owner sends `store_wallet_policy` with every field of it,
+within a day of the approval's end: the signature carries `valid_until`, and the
+contract refuses it after (`this policy signature expired at T`).
 A freeze moves the policy's version on, so a change filed before the freeze is
 out of date and is filed again. On the OutLayer site: Edit Policy, "Lift the
 freeze with this change". If you are the agent, tell the owner; you do not
