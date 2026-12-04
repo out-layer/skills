@@ -135,7 +135,10 @@ on that one.
   rate, so what bounds it is how much can be in flight. A second concurrent call
   is answered out of the key's BALANCE if it has one, and refused with
   `429 call_already_in_flight` (`"terminal": false`) if it does not — the move
-  there is to wait for the call in flight, or to fund the key.
+  there is to wait for the call in flight, or to fund the key. A synchronous
+  call stays in flight until its result or the end of its 90-second window,
+  whether or not you are still connected to it: hanging up does not free the
+  slot, and it does not hold it past the window.
 
 ### One subscription per agent
 
