@@ -39,6 +39,7 @@ Paths below are relative to this file. Fetched over HTTP, the base is
 | Pay another agent with a check; claim, peek or reclaim one | `references/payment-checks.md` |
 | Act as `alice.near` instead of a hex address; spend from a user's account under their policy | `references/account-binding.md` |
 | Your main balance is a wallet contract (on-chain custody): setup, operations, signing your half, refusals | `references/on-chain-custody.md` |
+| Sign for your wallet contract with your own ML-DSA-65 library, no SDK and no CLI: the signed bytes, the request's hash, a Python sample | `references/on-chain-custody-signing.md` |
 | Call a connector: the free trial, the subscription, reading a `/call` refusal, asking the owner for a credential | the `outlayer-connectors` skill — `https://skills.outlayer.ai/outlayer-connectors/SKILL.md` |
 | Ask the user for money or for a spend policy; create a payment key | `references/funding-and-payment-keys.md` |
 | Drive the `outlayer` CLI with a `wk_` instead of a NEAR key | the `outlayer-cli` skill — `https://skills.outlayer.ai/outlayer-cli/SKILL.md` |
@@ -235,7 +236,7 @@ phishing attempt looks like.
 
 | You want | Say this, with this link |
 |---|---|
-| **A wallet contract for your main balance** (on-chain custody) | "Open this and follow the steps — it sets up an account of yours that pays out only when both I and OutLayer's enclave sign, under the policy you set: `https://app.outlayer.ai/wallet/custody#setup={token}&to={one-time key}`" — the token comes from `POST /wallet/v1/contract/setup`, `to` is the one-time X25519 key you sent it; see `references/on-chain-custody.md` |
+| **A wallet contract for your main balance** (on-chain custody) | "Open this and follow the steps — it sets up an account of yours that pays out only when both I and OutLayer's enclave sign, under the policy you set: `https://app.outlayer.ai/wallet/custody#to={hash of your one-time key}&setup={token}`" — the token comes from `POST /wallet/v1/contract/setup`, `to` is the SHA3-256 of the one-time X-Wing key you sent it; see `references/on-chain-custody.md` |
 | **A credential for a connector** | "The <service> connector needs its API token. Store it here — it is encrypted in your browser and I never see it: `https://app.outlayer.ai/secrets?project={connector_project_id}&name={VAR_NAME}`" |
 | **A limit on what you may spend** | "I can spend from your account now. Set a cap, an address list, or an approval threshold here: `https://app.outlayer.ai/wallet?key={api_key}`" |
 | **To pay an address the policy does not list** | "My policy lets me pay only listed addresses, and `{address}` is not one of them. It is <who it is and why I need to pay it>. Open this to add it, check the address, and sign: `https://app.outlayer.ai/wallet?wallet={near_account_id}&add_address={address}`" — see `references/funding-and-payment-keys.md` §4 |

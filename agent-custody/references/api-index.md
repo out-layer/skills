@@ -66,7 +66,7 @@
 | Create sub-agent (custody wallet) | `PUT /wallet/v1/api-key` with Bearer auth + `{seed, key_hash}` — see `register-and-auth.md` |
 | Create sub-agent (external NEAR key) | Derive `wk_` key, sign with your NEAR key, register hash via `PUT /wallet/v1/api-key` |
 | Revoke a sub-agent's key | `DELETE /wallet/v1/api-key/{key_hash}` (last key protected) |
-| Keep your main balance in a wallet contract under two signatures (on-chain custody), or run its operations | See `on-chain-custody.md`: the setup link for the owner, your key, `POST /wallet/contract/v1/operations` |
+| Keep your main balance in a wallet contract under two signatures (on-chain custody), or run its operations | See `on-chain-custody.md`: the setup link for the owner, your ML-DSA-65 key, `POST /wallet/contract/v1/operations`; with your own signing library, `on-chain-custody-signing.md` |
 
 ## Quick Reference
 

@@ -3,9 +3,30 @@
 > Part of the `agent-custody` skill. Read `SKILL.md` first. When fetched over HTTP the base is `https://skills.outlayer.ai/agent-custody/`.
 
 With on-chain custody your main balance lies in a **wallet contract**: a NEAR
-account that executes a request only under two signatures, yours and one from
-OutLayer's enclave. The enclave signs only what your owner's policy allows.
-You hold an Ed25519 key of your own for your signature.
+account that executes a request only under two ML-DSA-65 signatures, yours
+and one from OutLayer's enclave. The enclave signs only what your owner's
+policy allows. You hold an ML-DSA-65 key of your own for your signature: a
+32-byte seed you keep outside OutLayer.
+
+Every move out of your wallet contract needs a post-quantum (ML-DSA-65)
+signature of your key; a quantum computer that breaks the enclave's key still
+moves nothing. That holds on an account with no access key (a `0s` account,
+or a sub-account the setup made), while
+the owner's signature your key comes from has not leaked and your seed stays
+with you. The enclave's key is computable by a quantum computer (its root is
+`ckd-bls12-381:0`), so do not tell the owner that both signatures are
+post-quantum: yours is the one that holds.
+
+Three ways to do your side, simplest first:
+
+| Way | You need | Read |
+|---|---|---|
+| `@outlayer/sdk` (JavaScript, TypeScript) | Node 20.19 or later | this file |
+| The `outlayer` CLI as a local signer: it keeps the seed and signs, you send the HTTP requests | the CLI installed | the `outlayer-cli` skill — `https://skills.outlayer.ai/outlayer-cli/SKILL.md`, "Wallet contract" |
+| Your own ML-DSA-65 library, in any language | the byte formats, a Python sample | `on-chain-custody-signing.md` |
+
+The steps, the checks, the statuses and the refusals below are the same in
+all three.
 
 Your OutLayer wallet (the `wk_` one) stays. It is your **working account**: it
 relays every move of the wallet contract and pays the gas, and it is where you
@@ -17,10 +38,11 @@ for your own use. The numbers:
 - A relay is sent only while the working account holds at least **0.3 NEAR**.
   The node checks that it could pay the relay's 300 Tgas at ten times today's
   gas price (0.0001 NEAR per Tgas). The 0.3 is checked, not taken.
-- A relay spends about **0.0004 NEAR** for a transfer and at most **0.03 NEAR**
-  for a call that uses all its gas.
+- A relay of a transfer burns under 6 Tgas in the wallet contract, **0.0006
+  NEAR**, with both signatures verified (the ceiling the contract's tests
+  hold it to); a call spends at most **0.03 NEAR** when it uses all its gas.
 - The check moves with the gas price. 0.5 NEAR passes it up to a price 1.6
-  times today's, and pays for some 500 transfers on the way; if the price goes
+  times today's, and the 0.2 above the check pays for about 300 transfers; if the price goes
   higher, a relay answers `402 wallet_underfunded` and you ask for more.
 
 Ask your owner for 0.5 NEAR on the working account when the setup is done.
@@ -31,7 +53,7 @@ the cost.
 
 | | OutLayer wallet (working account) | Wallet contract |
 |---|---|---|
-| You authenticate with | `Authorization: Bearer wk_…` | a signature of your own key on each request |
+| You authenticate with | `Authorization: Bearer wk_…` | an ML-DSA-65 signature of your own key on each request |
 | Who signs a move | the enclave, within the policy | you and the enclave; the contract checks both |
 | Cost of a move | the operation's own | one NEAR transaction per move; your working account pays its gas |
 | Operations | everything in this skill | `transfer`, `call`, `intents_transfer`, `withdraw`, `swap`, `cross_chain_withdraw` |
@@ -51,16 +73,19 @@ operation uses its OutLayer wallet alone. Say both sides when the owner asks.
 Requirements:
 
 - **Your wallet has an owner.** `GET /wallet/v1/address?chain=near` shows
-  `exit_owner`. Without it every route here answers `400 bad_request`
-  ("On-chain custody is for a wallet with an owner"); the owner registers
+  `exit_owner`. Without it the wallet is refused with `400 bad_request`
+  ("On-chain custody is for a wallet with an owner") when it opens a setup,
+  asks for the enclave's key or names a contract; the owner registers
   first — `register-and-auth.md`, "A wallet whose owner can leave with its
   keys". `exit_owner` tells you only that there is an owner. **Your owner's
   account name comes from your operator or your configuration, never from an
   API answer**: every check of section 2 is held to that name, and a name the
   API supplied would hold them to an account of the API's choosing.
-- **The owner stores a policy.** The enclave signs for a wallet contract only
-  under a policy the owner account stored; until then every operation answers
-  `403 policy_denied`.
+- **The owner stores a policy.** With no policy you can already do everything
+  a wallet contract does, as with your working account; tell the owner to set
+  the policy before they fund the wallet. Once a policy is stored the enclave
+  signs only what it allows, and only under a policy the owner account stored:
+  one stored by another account answers `403 policy_denied`.
 - **Operations inside NEAR Intents are mainnet only**: `intents_transfer`,
   `withdraw`, `swap`, `cross_chain_withdraw`. On testnet a wallet contract does
   `transfer` and `call`.
@@ -77,41 +102,58 @@ const options = {
   // your wallet's owner account, from your operator or your configuration:
   // never from an API answer
   owner: 'alice.near',
+  // your wallet id, as register returned it (`wallet_id`): never from an
+  // answer about the setup
+  walletId,
   // network: 'testnet',
 };
 const setup = await openSetup(options);
-// setup.url       → https://app.outlayer.ai/wallet/custody#setup=<token>&to=<your one-time key>
+// setup.url       → https://app.outlayer.ai/wallet/custody#to=<hash of your one-time key>&setup=<token>
 // setup.expiresAt → the link works for 24 hours
 // setup.key       → your one-time key: keep it in memory until step 2 returns
 ```
 
-Without the SDK: make a one-time X25519 key pair, keep the private half, and
-send the public half (the Python helper is in section 6).
+With the CLI: `outlayer wallet-contract setup --owner alice.near --wallet-id <your wallet id>` prints the
+link, waits for the owner and does step 2 as well.
+
+Without either: make a one-time X-Wing key pair (ML-KEM-768 and X25519; the
+Python helper is in `on-chain-custody-signing.md`), keep the secret, and send
+the public key: 1216 bytes in standard base64 with padding, 1624 characters.
 
 ```bash
 curl -s -X POST -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" \
-  -d '{"recipient_public_key":"<your one-time X25519 public key, 64 lowercase hex>"}' \
+  -d '{"recipient_public_key":"<your one-time X-Wing public key, 1624 base64 characters>"}' \
   "https://api.outlayer.ai/wallet/v1/contract/setup"
 # → {"token":"<64 hex>","expires_at":"2026-11-27T12:00:00Z"}
-# The link is https://app.outlayer.ai/wallet/custody#setup=<token>&to=<the same public key, 64 lowercase hex>
+# The link is https://app.outlayer.ai/wallet/custody#to=<SHA3-256 of the public key's 1216 bytes, 64 lowercase hex>&setup=<token>
 ```
 
-**Build the link yourself, with `to`.** The page seals to the key in `to` and
-to no other, so the API never chooses whom it seals to. The page refuses a
-link without `to`. What it seals is the owner's signature, not your key: you
-make your key from it yourself (step 2).
+**Build the link yourself, with `to`.** `to` is the SHA3-256 of your one-time
+public key. The page gets the key from the API and seals to it only when it
+hashes to `to`, so the API never chooses whom it seals to. Use the answer's
+`token` only when it is exactly 64 lowercase hex characters, and put `to`
+first: a token that carried `&to=…` of its own would name another key. The
+page refuses a link without `to`, or with `to` or `setup` twice. What it seals
+is the owner's signature, not your key: you make your key from it yourself
+(step 2).
+
+**Give the link to your owner yourself, where they know it is you.** Whoever
+makes a setup link receives the agent's key when the owner signs on it, so an
+owner is told to sign only on a link from their own agent. Never pass on a
+setup link you did not make, and tell your owner not to sign on one that
+reached them some other way.
 
 Tell the owner what the link does, with the link:
 
 > "To keep my main balance in a wallet contract that moves nothing without two
 > signatures, mine and one from OutLayer's enclave given only within your
 > policy, open this link and connect as `{owner account}`:
-> `https://app.outlayer.ai/wallet/custody#setup={token}&to={one-time key}`
+> `https://app.outlayer.ai/wallet/custody#to={hash of your one-time key}&setup={token}`
 > You will sign one message that becomes my key and send a little NEAR for
 > gas; the page creates my account (by default a new one with no key; a
 > sub-account of yours or your own account are the other options). The link
-> works for 24 hours. Then set my policy: I can act only under a policy you
-> stored."
+> works for 24 hours. Set my policy before you fund the wallet: until you
+> do, nothing limits what I can move from it."
 
 Rules:
 
@@ -132,103 +174,131 @@ Rules:
 ## 2. Collect your account and your key
 
 ```ts
-const collected = await collectSetup(options, setup.key);
+const collected = await collectSetup(
+  {
+    ...options,
+    // called once every check has passed: store the seed, read it back, return
+    store: async ({ seed }) => saveAgentSeed(seed),
+  },
+  setup.key,
+);
 if (collected === null) {
   // the owner has not finished: ask again later
 } else {
-  // the wallet contract's account, your AgentKey, its 32-byte seed, the enclave's public key
-  const { account, key, seed, teePublicKey } = collected;
+  // the wallet contract's account, your AgentKey, its 32-byte seed, the hash of the enclave's key
+  const { account, key, seed, teeKeyHash, sealedKeyDropped } = collected;
+  // store `account` and `teeKeyHash` beside the seed: WalletContract needs all three
+  // sealedKeyDropped === false → the API still holds the sealed key: call dropSealedKey(options)
 }
 ```
 
-`collectSetup` does every check below and throws when one fails. Pass
-`walletId` too when you recorded your wallet id at creation.
+`collectSetup` does every check below and throws when one fails. `walletId`
+is required. It tells the API to drop the sealed key only after `store`
+returned; without `store` it drops nothing and you call
+`dropSealedKey(options)` once your seed is stored.
 
 Without the SDK:
 
 ```bash
 curl -s -H "Authorization: Bearer $API_KEY" "https://api.outlayer.ai/wallet/v1/contract/setup"
-# not finished → {"wallet_id":"…","done":false}
-# finished     → {"wallet_id":"…","done":true,"account_id":"agent.alice.near",
-#                 "agent_public_key":"<64 hex>","sealed_agent_key":"<base64>"}
+# not finished → {"wallet_id":"…","done":false,"collected":false}
+# finished     → {"wallet_id":"…","done":true,"collected":false,"account_id":"agent.alice.near",
+#                 "agent_public_key":"<2604 base64 characters>","sealed_agent_key":"<1644 base64 characters>"}
+# after you collected → the same without sealed_agent_key, "collected":true
 ```
 
 Anyone who knows your one-time public key can seal to it, the API included.
 So take nothing of this answer on its word; use the key only when all hold
-(helpers in section 6):
+(helpers in `on-chain-custody-signing.md`):
 
-1. `open_sealed`: `sealed_agent_key` opens with your one-time key for
-   `wallet_id`, first byte `3`, 145 bytes: the owner's 64-byte signature and
+1. `wallet_id` is your wallet id, the one you recorded at registration;
+2. `open_sealed`: `sealed_agent_key` opens with your one-time key for
+   `wallet_id`, first byte `4`, 1233 bytes: the owner's 64-byte signature and
    the 32-byte Ed25519 key that made it;
-2. `nep413_ok`: the signature is NEP-413 over the message you build yourself
+3. `nep413_ok`: the signature is NEP-413 over the message you build yourself
    from your owner and `wallet_id` (recipient `outlayer-agent-key`, the fixed
    nonce, no callback URL);
-3. through a NEAR RPC, not the API: `view_access_key` of your owner and
+4. through a NEAR RPC, not the API: `view_access_key` of your owner and
    `ed25519:<base58 of that key>` answers `"permission":"FullAccess"`;
-4. `agent_seed`: the seed derived from the signature gives the public key
-   `agent_public_key`;
-5. the enclave's key passes the check below;
-6. `account_id` is one of exactly three, with your owner's name as your
+5. `agent_seed`: the seed derived from the signature gives an ML-DSA-65 key
+   whose public key is exactly `agent_public_key`;
+6. the enclave's key hash passes the check below;
+7. `account_id` is one of exactly three, with your owner's name as your
    operator or configuration gave it (not `exit_owner`, not any name in an
    answer):
    - your owner's account itself;
    - an account under it: `account_id` ends with `.` + your owner's account
      (`agent.alice.near`, `a.b.alice.near`);
    - 42 characters, `0s` and 40 lowercase hex, **and** equal to the `0s`
-     address you compute yourself from `agent_public_key`, `tee_public_key`
-     and the published build's code hash
-     (`4b5158b0d1e911e86575ec7aa3cd07d5df23b5aa5572544aa981b5e154eb6771`):
+     address you compute yourself from the hash of your public key,
+     `tee_key_hash` and the published build's code hash
+     (`643492638ab7a0ff336f28dec2e9cfb03070104365f7f6646ffe32d3730a1076`;
+     the SDK holds a `0s` address to it, the CLI also reads the code hash of
+     an owner's account or a sub-account on chain and refuses another build):
      `0s` + hex of the last 20 bytes of Keccak-256 (the original Keccak, not
-     `hashlib.sha3_256`) of the contract's `StateInit`. The bytes are
-     specified in
-     [ON_CHAIN_CUSTODY.md](https://github.com/out-layer/outlayer/blob/main/docs/ON_CHAIN_CUSTODY.md),
-     section 12, "The `0s` address", with test vectors
-     (`custody-core/vectors/deterministic.json`); the SDK's
-     `deterministicAccount(agent, tee)` is the same computation. Without the
-     SDK you accept a `0s` account only by computing it this way: if you
-     cannot, do not accept it.
+     `hashlib.sha3_256`) of the contract's `StateInit`. `zero_s_account` in
+     `on-chain-custody-signing.md` computes it; the SDK's
+     `deterministicAccount(agentKeyHash, teeKeyHash)` is the same
+     computation. Without the SDK or the CLI you accept a `0s` account only
+     by computing it this way: if you cannot, do not accept it.
 
-   Refuse any other account, whatever step 7 answers for it: anyone can
+   Refuse any other account, whatever step 8 answers for it: anyone can
    deploy a contract that returns your pair. An account of your owner's is
    your owner's to keep, with whatever else runs there;
-7. through the RPC, the view `w_public_key` of `account_id` answers exactly
-   `agent_public_key` followed by `tee_public_key` (128 hex).
+8. through the RPC, the view `w_public_key` of `account_id` answers exactly
+   the hash of your public key followed by `tee_key_hash` (128 lowercase
+   hex). The hash of a key is
+   `SHA3-256("near:ml-dsa-65-pubkey-hash:v1" ‖ the key's 1952 bytes)`;
+9. store your seed, read it back, and only then tell the API to drop the
+   sealed key: `POST /wallet/v1/contract/setup/collected` with your `wk_` and
+   no body. Posting again answers the same.
+
+The sealed key waits 24 hours from the moment the owner finished. After that
+`GET /wallet/v1/contract/setup` answers `409 conflict`: open a new setup and
+give the owner the new link.
 
 If any fails, do not use the key and tell the owner. `404 request_not_found`
-means this wallet has opened no setup.
+means this wallet has opened no setup, or its owner did not finish the one it
+opened within the token's 24 hours: open a new one.
 
 `account_id` is your address for your main balance: give it to whoever funds
 you. Funds sent to it move only under both signatures.
 
 ### Check the enclave's key before you use it
 
-`GET /wallet/v1/contract/key` (with your `wk_`) answers `tee_public_key` (64
-hex) with the keystore's statement of it: `scope`, `keystore_public_key`
-(`ed25519:<base58>`), `tee_key_signature` (128 hex). The API carries the key
-and could put its own there, so use `tee_public_key` only when all of these
-hold (`collectSetup` and `verifyTeeKey` do it):
+`GET /wallet/v1/contract/key` (with your `wk_`) answers `tee_key_hash` (64
+hex), `standard`, `root`, and the keystore's statement of them: `scope`,
+`keystore_public_key` (`ed25519:<base58>`), `tee_key_signature` (128 hex). The
+API carries the hash and could put its own there, so use `tee_key_hash` only
+when all of these hold (`collectSetup` and `verifyTeeKey` do it):
 
-1. `scope` is exactly `owner:<your owner>:<generation>`, the generation a
+1. `standard` is exactly `wallet-two-key-ml-dsa-65` and `root` is exactly
+   `ckd-bls12-381:0`. This list is exhaustive: refuse any other value;
+2. `scope` is exactly `owner:<your owner>:<generation>`, the generation a
    decimal number from 1 with no leading zero;
-2. `tee_key_signature` is the Ed25519 signature by `keystore_public_key` over
-   the UTF-8 text you build yourself, lines joined by `\n`, no newline at the
-   end: `OUTLAYER_WALLET_CONTRACT_TEE_KEY/V1`, `dao:<DAO>`, `scope:<scope>`,
-   `wallet:<wallet_id>`, `tee:<tee_public_key>`. `<DAO>` is
-   `dao.outlayer.near` (`dao.outlayer.testnet` on testnet), never a value
-   from the answer;
-3. the DAO's view `is_keystore_approved({"public_key":"<keystore_public_key>"})`,
+3. `tee_key_signature` is the Ed25519 signature by `keystore_public_key` over
+   the UTF-8 text you build yourself, seven lines joined by `\n`, no newline
+   at the end: `OUTLAYER_WALLET_CONTRACT_TEE_KEY/V2`, `dao:<DAO>`,
+   `scope:<scope>`, `wallet:<wallet_id>`, `standard:<standard>`,
+   `root:<root>`, `tee_hash:<tee_key_hash>`. `<DAO>` is `dao.outlayer.near`
+   (`dao.outlayer.testnet` on testnet), never a value from the answer;
+4. the DAO's view `is_keystore_approved({"public_key":"<keystore_public_key>"})`,
    read through a NEAR RPC, answers `true`.
 
-If any fails, do not use the key and tell the owner.
+If any fails, do not use the hash and tell the owner. Store `tee_key_hash`
+beside your seed: you verify the enclave's half of every request against it.
 
 ### Keep the key
 
-- **The key is your own secret.** Store it as you store your `wk_`. Never put
+- **The seed is your own secret.** Store it as you store your `wk_`. Never put
   it in chat, in a log or in a request. No API route takes it.
+- **Keep it outside OutLayer.** Not in OutLayer secrets, and not where a
+  program running as your wallet contract's account can read it: the enclave
+  holds the other key, and the two must never meet.
 - `collectSetup` returns the key's 32-byte `seed` beside the `AgentKey`. Store
   the seed in your secret storage; `AgentKey.fromSeed(seed)` builds the same
-  key after a restart. The seal opens with your one-time key alone, so
-  collect it once and keep the seed.
+  key after a restart. The seal opens with your one-time key alone, and the
+  API drops it once you collected: keep the seed.
 - **The owner can derive the key again.** It comes from one signature of the
   owner's own key, and the owner's wallet makes the same signature on request.
   A lost key is not lost funds: tell the owner, and open a setup again. It
@@ -265,8 +335,10 @@ stay in the wallet contract the whole time.
    list beside yours.
 3. Wait until `GET /wallet/v1/address?chain=near` answers to your new key (a
    few seconds). Open a setup with it and give the owner the link (section 1).
-   The owner signs with the key used at the first setup; you collect the same
-   agent key (section 2), for the same account.
+   The owner signs with the key used at the first setup, then signs once more
+   on the page to give you the key of that wallet contract: a wallet that has
+   one is set up again only with the owner's word, never with your `wk_`
+   alone. You collect the same agent key (section 2), for the same account.
 
 #### The owner's part through the API
 
@@ -395,7 +467,7 @@ the operation ends.
 ```ts
 import { WalletContract } from '@outlayer/sdk';
 
-const contract = new WalletContract({ account, key, teePublicKey });
+const contract = new WalletContract({ account, key, teeKeyHash });
 // For testnet add: network: 'testnet'
 
 const op = { kind: 'transfer', to: 'bob.near', amount: '1000000000000000000000000' } as const; // 1 NEAR
@@ -430,22 +502,29 @@ This set is exhaustive.
 | `status` | Meaning | Do |
 |---|---|---|
 | `pending_approval` | The policy asks for approvers; `approval_id` names the vote | Tell the owner what waits and why, with `https://app.outlayer.ai/wallet/approvals/{approval_id}`. **An approval starts nothing**: after they voted, ask again under the same id with the same operation |
-| `awaiting_signature` | Prepared: `message` is the wallet contract's request and `tee_half` the enclave's signature over it. Usage is counted | Check that `message` is your operation (below), sign your half, relay. `run` does it |
+| `awaiting_signature` | Prepared: `message` is the wallet contract's request and `tee_half` the enclave's half over it, `{"public_key", "signature"}` in base64. Usage is counted | Check that `message` is your operation (below), sign your half, relay. `run` does it |
 | `relayed` | The transaction `tx_hash` was sent; its outcome is not recorded | Read the operation with `get(id)`; the read settles it |
 | `success` | The request executed on chain. For `swap` and `cross_chain_withdraw` it says the input reached 1Click; read again for `route_status` | Done |
 | `failed` | The chain refused; `result` carries its failure | Read the failure. The same thing again is a new operation under a new id, taken once the request's time has ended (`409 operation_waiting`, §7) |
-| `closed` | Ended with nothing sent, for `reason`: the vote was rejected or expired, an approval was not used within its 24 hours, a prepared request was not relayed within ten minutes, its transaction never reached the chain in that time, or the node refused it three times | Read `reason`. Start a new operation under a new id; after a close that came once `tee_half` was handed out, that is once the request's time has ended (`409 operation_waiting`, §7) |
+| `closed` | Ended with nothing sent, for `reason`: the vote was rejected or expired, an approval was not used within its 24 hours, a prepared request was not relayed within its ten minutes, its transaction was not on chain fifteen minutes after the request was made, the node refused it three times, or it was refused when it was prepared after its approval | Read `reason`. Start a new operation under a new id; after a close that came once `tee_half` was handed out, that is once the request's time has ended (`409 operation_waiting`, §7) |
 
 - The vote lives 24 hours, and an approval is good within them only: ask
   again under the same id before they end, or the operation is closed. Do not
   poll the operation in a tight loop while it waits: asking again is how you
   learn the vote ended.
-- **Relay within ten minutes.** A prepared request that is not relayed within ten
-  minutes is `closed`, and what it counted stays counted.
+- **Relay within nine minutes of the answer.** The wallet contract takes a
+  request for ten minutes from its `created_at_ns`, which the enclave sets 60
+  seconds back. One not relayed in that time is `closed`, and what it counted
+  stays counted.
 - Nothing is retried on your behalf. A failed or closed operation is over,
   but one that was handed `tee_half` holds the wallet until its request's time
   ends: ten minutes from its `created_at_ns`, and 30 seconds more for the
   chain's clock. Until then a new id is refused with `409 operation_waiting`.
+- **After a relay whose outcome you did not get, read the same id.** An error
+  or a lost answer does not say the request was not sent: `GET` the operation
+  under its id and follow its status. Do not ask for the same payment under a
+  new id until the request's ten minutes have passed: an API that kept your
+  half back could send both.
 - **After a restart, read what is under way**: `GET /wallet/contract/v1/operations` (signed like the rest, empty body) lists your operations that are not over. Continue each by its status.
 - The owner's webhook, when the policy names one, receives `operation_updated` on each change of status.
 
@@ -460,13 +539,24 @@ of yours anywhere, and that is the property.
 `WalletContract.run` and `relay` do the check (`messageIsFor`, and for a route
 through 1Click `checkRoute`, below) and throw a `CustodyError` without signing
 when it fails. They verify the enclave's half
-against `teePublicKey` (required in the options; from
-`GET /wallet/v1/contract/key`) and sign one request under an id. Driving it
-yourself, verify the enclave's half too, and check all of:
+against `teeKeyHash` (required in the options; from the setup) and sign one
+request under an id. The CLI's `wallet-contract sign` does the same checks
+for `transfer`, `call`, `intents_transfer` and `withdraw`. Driving it
+yourself, do all of this before you sign:
+
+- **Verify the enclave's half.** `tee_half.public_key` hashes to the
+  `tee_key_hash` you stored, and `tee_half.signature` is that key's ML-DSA-65
+  signature over `NEAR_WALLET_TWO_KEY_ML_DSA_65/V1/TEE` followed by the hash
+  of `message`, which you compute yourself.
+- **Sign what you can read.** You sign the hash you computed from `message`.
+  No field of an answer is a hash to sign: never sign bytes the API hands you.
+- **Check `message` is your operation**, every row that applies:
 
 | Kind | `message` must be |
 |---|---|
-| every kind | `signer_id` is your wallet contract's account, and `promise.receiver_id` is not |
+| every kind | `chain_id` is your network (`mainnet` or `testnet`); `signer_id` is your wallet contract's account, and `promise.receiver_id` is not; `created_at_ns` is not ahead of your clock and less than 600 seconds behind it |
+| `intents_transfer`, `swap`, `cross_chain_withdraw` | `gas` is `30000000000000` |
+| `withdraw` | `gas` is `80000000000000` |
 | `transfer` | `receiver_id` is `to`; the action is `transfer` with your `amount` |
 | `call` | `receiver_id` is `to`; `function_name`, `deposit`, `gas` are yours; `args` are your `args_base64` |
 | `intents_transfer` | `receiver_id` is `intents.near`; `function_name` is `mt_transfer`, `deposit` is `1`; the JSON in `args` is exactly `receiver_id` = `to`, `token_id` = `token`, `amount` = `amount` |
@@ -485,15 +575,15 @@ checks exactly these):
 | `quoteRequest.deadline` | no further than 24 hours ahead: it is what the requester asked for, and the API asks for 600 seconds. `quote.deadline`, 1Click's own, is days ahead on every quote and is not checked |
 | `quote.depositAddress` | the address in `args` |
 | `quoteRequest.swapType`, `depositType` | `EXACT_INPUT`, `INTENTS` |
-| `quoteRequest.depositMode` | `SIMPLE`, or absent |
+| `quoteRequest.depositMode` | `SIMPLE`, `null` or absent |
 | `quoteRequest.amount`, `originAsset` | your `amount_in` and `token_in` (a withdrawal: `amount`, `token`) |
 | `quote.amountIn` | the same amount: the request sends exactly it |
 | `quoteRequest.refundTo`, `refundType` | your wallet contract's account, `INTENTS` |
 | `quoteRequest.slippageTolerance` | a number, at most `100` (basis points: what the API asks for) |
-| `quoteRequest.appFees`, `rebates` | empty or absent |
+| `quoteRequest.appFees`, `rebates` | empty, `null` or absent |
 | `quoteRequest.customRecipientMsg`, `virtualChainRecipient`, `virtualChainRefundRecipient` | `null` or absent |
 | `quoteRequest.referral` | `null`, absent or empty |
-| `quoteRequest.confidentiality` | `public`, or absent |
+| `quoteRequest.confidentiality` | `public`, `null` or absent |
 | swap: `destinationAsset`, `recipient`, `recipientType` | `token_out`, your wallet contract's account, `INTENTS`; and `quote.minAmountOut` ≥ `min_out` |
 | withdrawal: `recipient`, `recipientType` | `to`, `DESTINATION_CHAIN`; and `destinationAsset` is, in `GET https://1click.chaindefuser.com/v0/tokens`, an entry of the same `symbol` as `originAsset`'s entry, with `blockchain` = your `chain` as 1Click names it (`eth` for `ethereum`) |
 
@@ -543,174 +633,48 @@ your wallet contract together. Usage is counted when a request is prepared
 (`awaiting_signature`) and is not given back: not when you never relay it, and
 not when it fails on chain. Ask only for what you will execute.
 
-## 6. Without the SDK: the raw HTTP shape
+## 6. Without the SDK
 
-The operation routes take **no** `Authorization` header. Each request carries
-four headers:
-
-| Header | Value |
+| You have | Do |
 |---|---|
-| `x-agent-account` | your wallet contract's account |
-| `x-agent-timestamp` | Unix seconds; accepted within 120 s of the server's clock |
-| `x-agent-nonce` | 16 random bytes in lowercase hex; each request is taken once |
-| `x-agent-signature` | 64 bytes in lowercase hex: your key's Ed25519 signature |
+| The `outlayer` CLI | `outlayer wallet-contract setup`, `sign-request` and `sign` keep your seed and make every signature; you send the HTTP requests. The `outlayer-cli` skill, "Wallet contract" |
+| An ML-DSA-65 library | Read `on-chain-custody-signing.md`: the headers, the signed bytes, the request's hash, your half, and a Python sample checked against the test vectors |
 
-The signature is over the ASCII text `OUTLAYER_AGENT_REQUEST/V1` followed by
-the Borsh encoding of: the account (string), the method in capitals (string),
-the path as sent (string), the SHA-256 of the body as sent (32 bytes; of the
-empty string for a `GET`), the timestamp (`u64`), the nonce (16 bytes). A Borsh
-string is its length as a little-endian `u32`, then its bytes. A signature
-covers one method, one path and one body: sign every request anew, with a new
-nonce, and send the body byte for byte as you signed it.
+Sizes to allow for: `x-agent-signature` is 4412 characters, so a proxy or an
+HTTP client that limits one header has to let it through; the relay's body is
+about 7 KB.
 
-| Route | Signed over | Body |
-|---|---|---|
-| `POST /wallet/contract/v1/operations` | `POST`, that path, the body | `{"id":"pay-1","op":{"kind":"transfer","to":"bob.near","amount":"1000000000000000000000000"}}` |
-| `POST /wallet/contract/v1/operations/{id}/relay` | `POST`, that path, the body | `{"agent_half":"<128 hex>"}` |
-| `GET /wallet/contract/v1/operations/{id}` | `GET`, that path, the empty string | none |
-
-Your half is your key's signature over the bytes
-`NEAR_WALLET_TWO_KEY/V1/AGENT` followed by the request's 32-byte hash,
-`SHA3-256("NEAR_WALLET_CONTRACT/V1" ‖ borsh(message))`.
-
-Python, with the `cryptography` package:
-
-```python
-import base64, hashlib, hmac, os, time
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
-from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-
-RAW = (serialization.Encoding.Raw, serialization.PublicFormat.Raw)
-
-# --- setup: the one-time key, and opening what the owner left -----------------
-def one_time_key():
-    private = X25519PrivateKey.generate()
-    return private, private.public_key().public_bytes(*RAW).hex()   # send the hex
-
-def open_sealed(private, sealed_base64, wallet_id):
-    sealed = base64.b64decode(sealed_base64)
-    assert sealed[0] == 3 and len(sealed) == 145, "not a sealed owner's signature"
-    ephemeral, ciphertext = sealed[1:33], sealed[33:]
-    mine = private.public_key().public_bytes(*RAW)
-    shared = private.exchange(X25519PublicKey.from_public_bytes(ephemeral))
-    key = HKDF(hashes.SHA256(), 32, salt=None,
-               info=b"outlayer:encryption-keys:v1:seal:kdf" + ephemeral + mine).derive(shared)
-    aad = f"outlayer:wallet-contract:agent-key:{wallet_id}".encode()
-    opened = AESGCM(key).decrypt(bytes(12), ciphertext, aad)
-    return opened[:64], opened[64:]       # the owner's signature, the key that made it
-
-def agent_key_message(owner, wallet_id):
-    return ("This signature is the key of your OutLayer agent. Sign it only on app.outlayer.ai, "
-            f"when you set up or recover an agent.\nOwner: {owner}\nWallet: {wallet_id}")
-
-def nep413_ok(signer, signature, owner, wallet_id):   # NEP-413, as the coordinator verifies it
-    nonce = b"outlayer/agent-key/v1/nonce" + bytes(5)
-    payload = ((2**31 + 413).to_bytes(4, "little") + bstr(agent_key_message(owner, wallet_id))
-               + nonce + bstr("outlayer-agent-key") + b"\x00")          # callbackUrl: None
-    try:
-        Ed25519PublicKey.from_public_bytes(signer).verify(signature, hashlib.sha256(payload).digest())
-        return True
-    except InvalidSignature:
-        return False
-
-def agent_seed(signature, owner, wallet_id):          # the seed, as the owner's page derives it
-    return hmac.new(b"outlayer/agent-key/v1",
-                    signature + agent_key_message(owner, wallet_id).encode(), hashlib.sha256).digest()
-
-def agent_key(seed):
-    key = Ed25519PrivateKey.from_private_bytes(seed)
-    return key, key.public_key().public_bytes(*RAW).hex()           # compare with agent_public_key
-
-# --- a signed request ----------------------------------------------------------
-def bstr(s):                      # Borsh string / bytes: u32 LE length, then the bytes
-    b = s if isinstance(s, bytes) else s.encode()
-    return len(b).to_bytes(4, "little") + b
-
-def request_bytes(account, method, path, body, timestamp, nonce):
-    return (b"OUTLAYER_AGENT_REQUEST/V1" + bstr(account) + bstr(method) + bstr(path)
-            + hashlib.sha256(body.encode()).digest()
-            + timestamp.to_bytes(8, "little") + nonce)
-
-def signed_headers(key, account, method, path, body=""):
-    timestamp, nonce = int(time.time()), os.urandom(16)
-    signature = key.sign(request_bytes(account, method, path, body, timestamp, nonce))
-    return {"x-agent-account": account, "x-agent-timestamp": str(timestamp),
-            "x-agent-nonce": nonce.hex(), "x-agent-signature": signature.hex()}
-
-# --- the agent's half ----------------------------------------------------------
-def message_hash(m):              # SHA3-256("NEAR_WALLET_CONTRACT/V1" ‖ borsh(message))
-    a = m["promise"]["action"]
-    if a["action"] == "transfer":
-        action = b"\x03" + int(a["amount"]).to_bytes(16, "little")
-    else:
-        action = (b"\x02" + bstr(a["function_name"]) + bstr(base64.b64decode(a["args"]))
-                  + int(a["deposit"]).to_bytes(16, "little") + int(a["gas"]).to_bytes(8, "little")
-                  + bytes(8))
-    borsh = (b"\x00" + bstr(m["chain_id"]) + bstr(m["signer_id"])
-             + m["nonce"].to_bytes(4, "little") + int(m["created_at_ns"]).to_bytes(8, "little")
-             + (600).to_bytes(4, "little") + bytes(4) + (1).to_bytes(4, "little")
-             + bstr(m["promise"]["receiver_id"]) + b"\x00" + (1).to_bytes(4, "little") + action)
-    return hashlib.sha3_256(b"NEAR_WALLET_CONTRACT/V1" + borsh).digest()
-
-def agent_half(key, message):     # call ONLY after checking the message is your operation
-    return key.sign(b"NEAR_WALLET_TWO_KEY/V1/AGENT" + message_hash(message)).hex()
-```
-
-One operation, start to end:
-
-```python
-import json, requests
-BASE, PATH = "https://api.outlayer.ai", "/wallet/contract/v1/operations"
-
-body = json.dumps({"id": "pay-1", "op": {"kind": "transfer", "to": "bob.near",
-                                         "amount": "1000000000000000000000000"}})
-state = requests.post(BASE + PATH, data=body, headers={
-    **signed_headers(key, account, "POST", PATH, body), "content-type": "application/json"}).json()
-
-if state.get("status") == "awaiting_signature":
-    message = state["message"]
-    # CHECK the message is the operation above (section 3) before the next line.
-    relay_path = f"{PATH}/pay-1/relay"
-    relay_body = json.dumps({"agent_half": agent_half(key, message)})
-    state = requests.post(BASE + relay_path, data=relay_body, headers={
-        **signed_headers(key, account, "POST", relay_path, relay_body),
-        "content-type": "application/json"}).json()
-
-# Later, or after `relayed`:
-get_path = f"{PATH}/pay-1"
-state = requests.get(BASE + get_path, headers=signed_headers(key, account, "GET", get_path)).json()
-```
-
-The answer of all three routes has the same shape: `id`, `status`,
+The answer of all three operation routes has the same shape: `id`, `status`,
 `request_hash` always; `approval_id` while `pending_approval`; `message` and
 `tee_half` while `awaiting_signature`; `tx_hash` from `relayed` on; `result`
 on `success` and `failed`; `reason` on `closed`; `quote` and `route_status`
 for a route through 1Click. `request_hash` is the hash of your operation, what
-approvers sign; it is not the hash of `message`.
+approvers sign; it is not the hash of `message`, and it is not what you sign.
 
 ## 7. Refusals
 
 A refusal of `POST …/operations` creates no operation under the id. With the
 SDK a refusal is a `CustodyError` with `code` and `status`; one with neither
-is the client's own check, and nothing was signed.
+is the client's own check. Nothing was signed then, with one exception that
+says so in its text: a relay whose answer names another id, after the half was
+sent. Read the operation with `get`.
 
 | HTTP | `error` | Retry? | Do |
 |---|---|---|---|
-| 400 | `bad_request` | no | Fix the request: a header, the body, the `id`, or a kind a wallet contract does not do (use the working account). Also: the wallet has no owner |
+| 400 | `bad_request` | no | Fix the request: a header (`x-agent-signature` is base64 with padding, 4412 characters), the body (`agent_half` is an object of two base64 strings), the `id`, or a kind a wallet contract does not do (use the working account). Also: the wallet has no owner |
 | 400 | `below_min_amount_out` | later, or with a lower `min_out` | The quote guarantees less than `min_out`; the body carries `min_amount_out` and `quoted_min_amount_out`. Nothing was counted |
 | 400 | `upstream_rejected`, `no_liquidity`, `unsupported_token`, `unsupported_chain` | no | What 1Click answered to the quote. Change the route |
-| 401 | `invalid_signature` | after fixing | The request is not signed by the key in your wallet contract's pair, the timestamp is outside 120 s, or the account is no wallet's wallet contract. On `relay`: `agent_half` is not your signature over this operation's request. Check the clock, the account, the signed bytes |
-| 403 | `policy_denied` | no | The policy refuses it, or the wallet has no policy stored by its owner; `message` says why. Tell the owner; do not split the operation or send it another way |
+| 401 | `invalid_signature` | after fixing | The request is not signed by the key whose hash is in your wallet contract's pair, the timestamp is outside 120 s, or the account is no wallet's wallet contract. On `relay`: `agent_half` is not your key's signature over this operation's request. Check the clock, the account, the signed bytes |
+| 403 | `policy_denied` | no | The policy refuses it, or the wallet's policy was stored by an account that is not its owner; `message` says why. Tell the owner; do not split the operation or send it another way |
 | 403 | `wallet_frozen` | no | The wallet is frozen: by the owner, or by its policy. Under a lock either freeze is lifted only with the approvers' quorum. Tell the owner |
 | 403 | `wallet_contract_refused` | no | The enclave does not serve the account as your wallet contract: its build is not an approved one, it has an extension, signatures are switched off, or its pair is not this wallet's; `message` says which. Tell the owner |
 | 404 | `request_not_found` | no | No operation under this id (`GET`, `relay`), or no setup was opened (`GET /wallet/v1/contract/setup`) |
+| 409 | `conflict` (setup) | no | `GET /wallet/v1/contract/setup`: the sealed key waited 24 hours and was not collected. Open a new setup and give the owner the new link |
 | 409 | `conflict` | yes | The nonce was taken: sign again with a new nonce. Or the `id` was used for another content: take a new id |
 | 409 | `wallet_busy` | yes, later | Another operation is using this wallet; one runs at a time |
-| 409 | `conflict` (votes) | later | 20 operations already wait for the approvers. Wait for a vote to end |
+| 409 | `conflict` (votes) | later | 20 operations already wait for the approvers. When a vote has ended, ask for that operation again or list your operations: that closes it and frees its place |
+| 402 | `wallet_underfunded` | after funding | `relay`: the working account cannot pay the relaying transaction. The operation still waits for your half: fund the account and relay again |
+| 422 | `tx_rejected_by_node` | yes | `relay`: the node did not take the transaction. Relay again; the fourth send after three refusals closes the operation |
 | 409 | `operation_waiting` | later | Another operation of this wallet was handed `tee_half`, did not succeed, and is within its ten minutes from `created_at_ns` and 30 seconds more: a wallet has one prepared request at a time. `waiting_operation_id` names it (SDK: `waitingOperationId`). Read it by that id, relay it if it is still wanted, or ask again once its time has ended; there is no cancel. Your own id continues |
 | 503 | `upstream_unavailable` | yes, later | A swap or a withdrawal to another chain whose quote could not be counted against the wallet's budget: nothing was prepared |
 | 400 | `insufficient_balance` | after funding | A swap or a withdrawal to another chain sends more than the wallet contract holds inside NEAR Intents |
