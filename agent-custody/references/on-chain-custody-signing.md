@@ -53,6 +53,8 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
+NETWORK = "mainnet"               # or "testnet": the network of your wk_ and your wallet contract
+BASE = {"mainnet": "https://api.outlayer.ai", "testnet": "https://testnet-api.outlayer.ai"}[NETWORK]
 RAW = (serialization.Encoding.Raw, serialization.PublicFormat.Raw)
 BUILD = bytes.fromhex("643492638ab7a0ff336f28dec2e9cfb03070104365f7f6646ffe32d3730a1076")
 
@@ -228,21 +230,32 @@ One operation, start to end (`requests` is the only addition):
 
 ```python
 import json, requests
-NETWORK = "mainnet"                   # or "testnet": your wk_'s network
-BASE = {"mainnet": "https://api.outlayer.ai", "testnet": "https://testnet-api.outlayer.ai"}[NETWORK]
 PATH = "/wallet/contract/v1/operations"
-key = agent_key(seed)                 # your 32-byte seed, from your secret storage
-tee_key_hash = bytes.fromhex(TEE_KEY_HASH)   # stored at setup, checked there
+# What you stored at setup (`on-chain-custody.md`, section 2): all three, never from an answer.
+seed = read_my_seed()                 # your own function: the 32 bytes from your secret storage
+account = "<your wallet contract's account>"
+tee_key_hash = bytes.fromhex("<the enclave's key hash you checked at setup, 64 hex>")
+key = agent_key(seed)
 RECORDS = os.path.expanduser("~/.agent/wallet-contract-signed")   # kept across restarts
 os.makedirs(RECORDS, mode=0o700, exist_ok=True)
 
+def call(method, path, body=""):      # one signed request; a refusal raises with its status and `error`
+    headers = signed_headers(key, account, method, path, body)
+    if body:
+        headers["content-type"] = "application/json"
+    r = requests.request(method, BASE + path, data=body.encode() if body else None, headers=headers, timeout=30)
+    if r.status_code >= 400:
+        raise RuntimeError(f"{r.status_code} {r.text[:300]}")
+    return r.json()
+
 op = {"kind": "transfer", "to": "bob.near", "amount": "1000000000000000000000000"}   # bob.testnet on testnet
 body = json.dumps({"id": "pay-1", "op": op})
-state = requests.post(BASE + PATH, data=body, headers={
-    **signed_headers(key, account, "POST", PATH, body), "content-type": "application/json"}).json()
+state = call("POST", PATH, body)
+assert state.get("id") == "pay-1", "not the answer for this operation"
 
-if state.get("status") == "awaiting_signature":
-    assert state.get("id") == "pay-1", "not the answer for this operation"
+if state["status"] == "pending_approval":
+    print("waits for the approvers:", state["approval_id"])   # tell the owner; ask again under the same id later
+elif state["status"] == "awaiting_signature":
     m = state["message"]
     a = m["promise"]["action"]
     assert tee_half_ok(m, state["tee_half"], tee_key_hash), "not the enclave's half"
@@ -252,14 +265,10 @@ if state.get("status") == "awaiting_signature":
             and a == {"action": "transfer", "amount": op["amount"]}), "not the operation asked for"
     assert sign_once(RECORDS, account, "pay-1", m), "another request was already signed under this id"
     relay_path = f"{PATH}/pay-1/relay"
-    relay_body = json.dumps({"agent_half": agent_half(key, m)})
-    state = requests.post(BASE + relay_path, data=relay_body, headers={
-        **signed_headers(key, account, "POST", relay_path, relay_body),
-        "content-type": "application/json"}).json()
+    state = call("POST", relay_path, json.dumps({"agent_half": agent_half(key, m)}))
 
-# Later, or after `relayed`:
-get_path = f"{PATH}/pay-1"
-state = requests.get(BASE + get_path, headers=signed_headers(key, account, "GET", get_path)).json()
+# Later, or after `relayed`: the same id, until `success`, `failed` or `closed`.
+state = call("GET", f"{PATH}/pay-1")
 ```
 
 ## Setup without the SDK or the CLI

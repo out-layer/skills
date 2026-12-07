@@ -206,8 +206,9 @@ Rules:
 const collected = await collectSetup(
   {
     ...options,
-    // called once every check has passed: store the seed, read it back, return
-    store: async ({ seed }) => saveAgentSeed(seed),
+    // called once every check has passed: store all three, read them back, return.
+    // The API drops its sealed copy as soon as this returns, so nothing is stored after it.
+    store: async ({ account, seed, teeKeyHash }) => saveWalletContract({ account, seed, teeKeyHash }),
   },
   setup.key,
 );
@@ -215,8 +216,7 @@ if (collected === null) {
   // the owner has not finished: ask again later
 } else {
   // the wallet contract's account, your AgentKey, its 32-byte seed, the hash of the enclave's key
-  const { account, key, seed, teeKeyHash, sealedKeyDropped } = collected;
-  // store `account` and `teeKeyHash` beside the seed: WalletContract needs all three
+  const { account, key, teeKeyHash, sealedKeyDropped } = collected;
   // sealedKeyDropped === false → the API still holds the sealed key: call dropSealedKey(options)
 }
 ```
@@ -240,7 +240,8 @@ Anyone who knows your one-time public key can seal to it, the API included.
 So take nothing of this answer on its word; use the key only when all hold
 (helpers in `on-chain-custody-signing.md`):
 
-1. `wallet_id` is your wallet id, the one you recorded at registration;
+1. `wallet_id` is your wallet id, as you read it from `GET /wallet/v1/address`
+   under your `wk_` (section 1);
 2. `open_sealed`: `sealed_agent_key` opens with your one-time key for
    `wallet_id`, first byte `4`, 1233 bytes: the owner's 64-byte signature and
    the 32-byte Ed25519 key that made it;
@@ -425,8 +426,14 @@ Pasted into an interactive shell, `set -e` closes that shell instead.
 
 ```bash
 set -e
-API=https://api.outlayer.ai; OWNER=alice.near
-export OWNER_KEY_FILE=~/.near-credentials/mainnet/$OWNER.json   # the owner's own key file
+NET=mainnet; OWNER=alice.near        # on testnet: NET=testnet; OWNER=<the owner's .testnet account>
+case $NET in
+  mainnet) API=https://api.outlayer.ai;         CONTRACT=outlayer.near;    DAO=dao.outlayer.near ;;
+  testnet) API=https://testnet-api.outlayer.ai; CONTRACT=outlayer.testnet; DAO=dao.outlayer.testnet ;;
+esac
+RPC=https://rpc.$NET.fastnear.com
+export KEYSTORE_DAO=$DAO NEAR_RPC=$RPC                          # read by policy-text.mjs
+export OWNER_KEY_FILE=~/.near-credentials/$NET/$OWNER.json      # the owner's own key file
 tok() { node owner-token.mjs "$OWNER" "$1"; }
 
 # Which of the owner's wallets is yours. Its seed is the one its creation link named, or
@@ -439,8 +446,8 @@ S=<the seed whose account is your wallet contract>; NEW=<your fingerprint>
 # whatever the API answers, a freeze it leaves out included.
 ADDR=$(curl -s -H "Authorization: Bearer near:$(tok $S)" "$API/wallet/v1/address?chain=near")
 WID=$(jq -r .wallet_id <<<"$ADDR"); WPK="ed25519:$(jq -r .address <<<"$ADDR")"
-CUR=$(curl -s https://rpc.mainnet.fastnear.com -H 'Content-Type: application/json' -d "$(jq -nc --arg a "$(jq -nc --arg k "$WPK" '{wallet_pubkey:$k}' | base64 | tr -d '\n')" \
-  '{jsonrpc:"2.0", id:1, method:"query", params:{request_type:"call_function", finality:"final", account_id:"outlayer.near", method_name:"get_wallet_policy", args_base64:$a}}')" \
+CUR=$(curl -s $RPC -H 'Content-Type: application/json' -d "$(jq -nc --arg c "$CONTRACT" --arg a "$(jq -nc --arg k "$WPK" '{wallet_pubkey:$k}' | base64 | tr -d '\n')" \
+  '{jsonrpc:"2.0", id:1, method:"query", params:{request_type:"call_function", finality:"final", account_id:$c, method_name:"get_wallet_policy", args_base64:$a}}')" \
   | jq -r '.result.result | implode | fromjson | .encrypted_data')
 curl -s -X POST -H "Authorization: Bearer near:$(tok $S)" -H 'Content-Type: application/json' \
   -d "$(jq -nc --arg e "$CUR" '{encrypted_data:$e}')" $API/wallet/v1/open-policy > opened.json
@@ -463,13 +470,13 @@ curl -s -X POST -H "Authorization: Bearer near:$(tok $S)" -H 'Content-Type: appl
 jq -e 'has("signature_hex")' signed.json >/dev/null \
   || { echo "locked: the approvers decide approval $(jq -r .approval_id signed.json)"; exit 1; }
 ARGS=$(jq -c --arg e "$ENC" '{wallet_pubkey:("ed25519:"+.public_key_hex), encrypted_data:$e, wallet_signature:.signature_hex, version, locked, unfreeze, valid_until}' signed.json)
-near contract call-function as-transaction outlayer.near store_wallet_policy json-args "$ARGS" \
-  prepaid-gas '100 Tgas' attached-deposit '0.1 NEAR' sign-as $OWNER network-config mainnet sign-with-keychain send
+near contract call-function as-transaction $CONTRACT store_wallet_policy json-args "$ARGS" \
+  prepaid-gas '100 Tgas' attached-deposit '0.1 NEAR' sign-as $OWNER network-config $NET sign-with-keychain send
 
 ```
 
-On testnet: `https://testnet-api.outlayer.ai`, `outlayer.testnet`, `network-config testnet`, and for
-`policy-text.mjs` `KEYSTORE_DAO=dao.outlayer.testnet NEAR_RPC=https://rpc.testnet.fastnear.com`.
+`NET` picks the network: the API, the policy contract, the keystore DAO, the RPC and the key
+file follow it.
 
 ### A freeze under a lock (the owner's)
 
@@ -555,7 +562,7 @@ This set is exhaustive.
   under its id and follow its status. Do not ask for the same payment under a
   new id until the request's ten minutes have passed: an API that kept your
   half back could send both.
-- **After a restart, read what is under way**: `GET /wallet/contract/v1/operations` (signed like the rest, empty body) lists your operations that are not over. Continue each by its status.
+- **After a restart, read what is under way**: `GET /wallet/contract/v1/operations` (signed like the rest, empty body; SDK: `contract.list()`) lists your operations that are not over. Continue each by its status. The SDK keeps what it signed under each id in memory only, and `relay(state, op)` needs the operation you asked for: keep each id, its operation and the hash of the request you signed on disk yourself, and never sign a second request under an id after a restart.
 - The owner's webhook, when the policy names one, receives `operation_updated` on each change of status.
 
 ### Why you sign last, and what you check
@@ -703,13 +710,20 @@ sent. Read the operation with `get`.
 | 409 | `conflict` | yes | The nonce was taken: sign again with a new nonce. Or the `id` was used for another content: take a new id |
 | 409 | `wallet_busy` | yes, later | Another operation is using this wallet; one runs at a time |
 | 409 | `conflict` (votes) | later | 20 operations already wait for the approvers. When a vote has ended, ask for that operation again or list your operations: that closes it and frees its place |
-| 402 | `wallet_underfunded` | after funding | `relay`: the working account cannot pay the relaying transaction. The operation still waits for your half: fund the account and relay again |
-| 422 | `tx_rejected_by_node` | yes | `relay`: the node did not take the transaction. Relay again; the fourth send after three refusals closes the operation |
+| 402 | `wallet_underfunded` | after funding | `relay`: the working account cannot pay the relaying transaction. The operation still waits for your half, and the refused send counts as one of its three: fund the account first, then relay again |
+| 422 | `tx_rejected_by_node` | yes | `relay`: the node did not take the transaction. Relay again |
+| 503 | `chain_unavailable` | yes, later | `relay`: the node could not be reached, or it answered that the transaction expired. Nothing was sent; read the operation, then relay again while its ten minutes last |
+| 503 | `keystore_error` | yes, later | The enclave could not be reached or answered with an error. Nothing was signed; ask again under the same id |
+| 409 | `conflict` (collected) | no | `POST /wallet/v1/contract/setup/collected`: the wallet has no finished setup to collect |
 | 409 | `operation_waiting` | later | Another operation of this wallet was handed `tee_half`, did not succeed, and is within its ten minutes from `created_at_ns` and 30 seconds more: a wallet has one prepared request at a time. `waiting_operation_id` names it (SDK: `waitingOperationId`). Read it by that id, relay it if it is still wanted, or ask again once its time has ended; there is no cancel. Your own id continues |
 | 503 | `upstream_unavailable` | yes, later | A swap or a withdrawal to another chain whose quote could not be counted against the wallet's budget: nothing was prepared |
 | 400 | `insufficient_balance` | after funding | A swap or a withdrawal to another chain sends more than the wallet contract holds inside NEAR Intents |
 | 429 | `rate_limited` | later | Too many quotes for this wallet |
 | 429 | `operation_limit_reached` | after `Retry-After` | The wallet's counted ceiling on operations is reached |
+
+**A relay is sent at most three times.** Every send the node did not take
+(`402`, `422`, `503 chain_unavailable` from the node) counts, and the fourth
+`relay` closes the operation without sending; what it counted stays counted.
 
 ## 8. Running a program as your wallet contract's account
 
@@ -724,6 +738,8 @@ curl -s -X POST -H "Content-Type: application/json" \
   "https://api.outlayer.ai/call/<owner>/<project>"
 ```
 
+- The name is the wallet contract's only when your wallet has no active
+  account binding: an active binding's account wins.
 - The guest's `NEAR_SENDER_ID` is your wallet contract's account. Billing does
   not follow the name: `NEAR_USER_ACCOUNT_ID` stays the account that paid.
 - The wallet is taken from the payment key you sent. Before the program is

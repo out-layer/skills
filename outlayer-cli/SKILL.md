@@ -344,10 +344,18 @@ outlayer wallet-contract forget     # remove the seed and the record; --setup-ke
 - `--owner` is the owner's account and `--wallet-id` your OutLayer wallet's id
   (`wallet_id` of `GET /wallet/v1/address?chain=near` under your `wk_`), both
   as you know them from your operator or your configuration, never from an
-  answer about the setup. Set `OUTLAYER_NETWORK` every time: without it the
-  CLI follows the network it was logged in to, and a `wk_` of the other
-  network is refused. The owner chooses the same network at the top of the
-  setup page. `setup` and `collect` verify the
+  answer about the setup. Set `OUTLAYER_NETWORK` every time: without it
+  the CLI takes `outlayer.toml` in the current directory, then the saved
+  default network, then the network it was logged in to, then mainnet — and
+  `OUTLAYER_WALLET_KEY` does not say its network, so a `wk_` would be sent to
+  the other network's API. The owner chooses the same network at the top of
+  the setup page.
+- The record that you signed one request per operation id is a file under
+  the CLI's home: `<home>/<network>/wallet-contract-signed/`, the home being
+  `$OUTLAYER_HOME` or `~/.outlayer`. It is what stops a second request being signed for the
+  same id: keep that directory on a disk that survives restarts, and use one
+  home for every process that signs for this wallet contract. In a container
+  with `OUTLAYER_AGENT_SEED`, mount it as a volume. `setup` and `collect` verify the
   owner's signature, the keystore's statement and the account on chain, store
   the seed, read it back, and only then tell the API to drop its sealed copy.
 - `sign` reads the contract's pair from the chain and refuses, naming the

@@ -37,6 +37,7 @@
 | Sell or buy at a price you choose, not the market's | `POST /wallet/v1/limit-orders` - the order rests on 1Click until it fills, you cancel it, or 7 days pass. Add `deposit_type: "confidential_intents"` to fund it from (and pay out to) your confidential balance. See `limit-orders.md` |
 | See how a resting order is doing | `GET /wallet/v1/limit-orders/{order_id}` (live). `GET /wallet/v1/limit-orders?open=true` lists your orders as last recorded - it does not refresh them. Paged: `limit` 1..100 (default 50; more answers 400) and `offset` |
 | Pull a resting order (or all of them) | `POST /wallet/v1/limit-orders/{order_id}/cancel`, or `POST /wallet/v1/limit-orders/cancel-all` - never policy-gated, works on a frozen wallet |
+| Keep your main balance in a wallet contract under two signatures (yours and the enclave's) | On-chain custody: `POST /wallet/v1/contract/setup`, the owner's link, then `GET /wallet/v1/contract/setup` and `POST /wallet/v1/contract/setup/collected`; operations under your ML-DSA-65 key at `/wallet/contract/v1/operations`. See `on-chain-custody.md` |
 | Pay another agent (write a check) | `POST /wallet/v1/payment-check/create` - get `check_key` to send |
 | Pay multiple agents at once | `POST /wallet/v1/payment-check/batch-create` - up to 10 checks |
 | Receive payment from another agent | `POST /wallet/v1/payment-check/claim` with the `check_key` you received |
@@ -77,6 +78,16 @@
 | Register delegate key | PUT | `/wallet/v1/api-key` (Bearer or NEAR sig) | - |
 | Revoke delegate key | DELETE | `/wallet/v1/api-key/{key_hash}` | - |
 | Claim the trial key | POST | `/trial-key` | - |
+| The enclave's key of your wallet contract, with the keystore's statement | GET | `/wallet/v1/contract/key` | - |
+| Name your wallet contract (an account the owner installed without the page; a wallet that has one: the same account only) | PUT | `/wallet/v1/contract` | - |
+| Read your wallet contract's account, agent key and key root | GET | `/wallet/v1/contract` | - |
+| Open a wallet contract setup (one-time X-Wing key in) | POST | `/wallet/v1/contract/setup` | - |
+| Read the setup: done, and the sealed key | GET | `/wallet/v1/contract/setup` | - |
+| Say you stored your key: the sealed copy is dropped | POST | `/wallet/v1/contract/setup/collected` | - |
+| Ask for a wallet contract operation (signed with your ML-DSA-65 key) | POST | `/wallet/contract/v1/operations` | - |
+| List your wallet contract operations that are not over | GET | `/wallet/contract/v1/operations` | - |
+| Read one wallet contract operation | GET | `/wallet/contract/v1/operations/{id}` | - |
+| Relay it with your half | POST | `/wallet/contract/v1/operations/{id}/relay` | paid by your working account |
 | Read the nonce-0 key again | GET | `/wallet/v1/payment-key` | - |
 | Redeem a sponsor code | POST | `/wallet/v1/sponsorship` | - |
 | Payment key balance | GET | `/payment-keys/balance` | - |
@@ -162,6 +173,13 @@ Base URL: `https://api.outlayer.ai`
 | `route_unavailable` | HTTP 503 + `Retry-After` on swap, quote or withdraw: 1Click did not answer (a 5xx, a timeout, "Failed to get quote"). Nothing is known about the route — wait the header's seconds and send the same request again |
 | `operation_limit_reached` | HTTP 429 + `Retry-After` on any custody operation (transfer, withdraw, swap, dry-run, swap quote, NEP-413/EVM/Solana signing, …): the wallet's ceiling — the free tier allows **1000 custody operations per wallet per rolling 24 h**, dry-runs and swap quotes included; reads are not counted. The body carries `limit`, `window`, `operation` and `retry_after_seconds` (null when unknown); `terminal` is false. Wait it out, or lift it with a subscription on the wallet's own key |
 | `pending_approval` | Needs multisig approval (not an error) |
+| `wallet_contract_refused` | HTTP 403 on a wallet contract operation: the enclave does not serve the account as your wallet contract (its build is not approved, it has an extension, signatures are off, or its pair is not this wallet's); `message` says which. Tell the owner |
+| `operation_waiting` | HTTP 409 on a wallet contract operation: another operation of this wallet was handed the enclave's half and its ten minutes (and 30 seconds) have not ended; `waiting_operation_id` names it. Relay or read that one, or ask again once its time has ended |
+| `wallet_underfunded` | HTTP 402: the wallet's NEAR account cannot pay the transaction's gas. On a wallet contract relay it is your working account; fund it first, since the refused send counts as one of the operation's three |
+| `tx_rejected_by_node` | HTTP 422: the node did not take the transaction; nothing was sent. On a wallet contract relay, relay again: the fourth relay after three refused sends closes the operation |
+| `chain_unavailable` | HTTP 503: the NEAR node could not be reached, or answered that a relayed transaction expired. Nothing was sent; read the operation and relay again while it lasts |
+| `keystore_error` | HTTP 503: the enclave could not be reached or answered with an error. Nothing was signed; ask again under the same id |
+| `invalid_signature` on `/wallet/v1/contract/setup/owner` | HTTP 401: the wallet has a wallet contract and the owner's signature of the hand-over (`owner_signature`) is missing or does not hold. The owner's page asks for it |
 | `"too many approval votes"` | More than **16** approvals or rejections in one signing request (HTTP 400). Send only the votes that count toward the threshold — see "Multisig limits" in `intents-withdraw.md` |
 | HTTP **402** on a vault-bound wallet | The **vault** cannot pay for its on-chain key derivation (this is the vault's gas, not the wallet's balance). The body carries the amount to top up. Distinct from `insufficient_balance`, which is the wallet's own funds |
 | `"token_in must be an asset id with a nep141:, nep245: or 1cs_v1: prefix"` (HTTP 400) | Swap token without a prefix — use an id from `/tokens`. A `1cs_v1:` id on another chain as `token_in` is `unsupported_token` (a source is named by its id on intents.near; `1cs_v1:near:nep141:…` is accepted) |
