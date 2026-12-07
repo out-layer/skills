@@ -34,9 +34,15 @@ A policy defines spending limits, address whitelists, and multisig rules.
 
 **Available policy types:** spending limits, address whitelist/blacklist, allowed tokens, transaction types, time restrictions (`allowed_hours` is `[start, end]` in UTC, each an hour from 0 to 23, the end not included, and may run over midnight as `[22, 6]`; omit it for the whole day, since `[0, 24]` cannot be read and `[2, 2]` holds no hour, and under either nothing is signed; `allowed_days` are 1 = Monday to 7 = Sunday), rate limits, multisig approval, capability toggles (`raw_sign` — on `near` only when `chains` lists it, `swap`, `cross_chain_withdraw`, `limit_order`, `payment_check`, EVM signing `evm_sign`, and Solana signing `solana_sign` — both default-DENY under a policy, set `allowed:true` to permit, each with a `raw_tx` sub-flag default-OFF; `intents_call` — a `call` to `intents.near` itself, or an Agent Connect promise aimed at it, denied with or without a policy, because it acts as the wallet's intents account and can add a key that signs for it outside the TEE for good), authorized API keys, webhooks.
 
-**Message to user:**
-> Please configure a security policy for your wallet:
-> https://app.outlayer.ai/wallet?key={api_key}
+**Message to user**, for a wallet with an owner (`exit_owner` in `GET /wallet/v1/address`):
+> Please set a security policy for my wallet: open
+> https://app.outlayer.ai/wallet?owner_wallet={wallet_id}, sign in as {owner account} and store it.
+
+The link carries no key: the owner signs in with their own wallet, and
+`https://app.outlayer.ai/wallet/manage` lists every wallet they own. A wallet
+with no owner has no one to sign in: its link carries your key,
+`https://app.outlayer.ai/wallet?key={api_key}` — send it to the user alone,
+directly, never in a shared chat or a log.
 
 ### A wallet under an address list
 
@@ -62,12 +68,14 @@ list. A send to any other address is refused before anything moves:
 * **Ask the owner to add the address**, with a link that names it:
 
   ```
-  https://app.outlayer.ai/wallet?wallet={near_account_id}&add_address={address}
+  https://app.outlayer.ai/wallet?owner_wallet={wallet_id}&add_address={address}
   ```
 
   The page shows the address, puts it on the list, and the owner signs one
   transaction. Several addresses: repeat `add_address`. The link carries no
-  key — the owner opens it in the browser where the wallet was set up. Say in
+  key: the owner signs in with their own wallet. A wallet with no owner:
+  `https://app.outlayer.ai/wallet?wallet={near_account_id}&add_address={address}`,
+  opened in the browser where the wallet was set up. Say in
   your message who the address belongs to and what the payment is for; the
   page shows the owner only the address itself.
 * **A connector's funding address is an address like any other.** The first

@@ -198,8 +198,9 @@ Tell the owner what the link does, with the link:
 > default a new one with no key; a sub-account of yours or your own account
 > are the other options). The link works for 24 hours. Please also send
 > 0.5 NEAR to my working account `{working account}`, which pays the gas of
-> my moves. Set my policy before you fund the wallet: until you do, nothing
-> limits what I can move from it. It has to allow {your recipients and the
+> my moves. Set my policy before you fund the wallet, at
+> https://app.outlayer.ai/wallet/manage (sign in as `{owner account}`): until
+> you do, nothing limits what I can move from it. It has to allow {your recipients and the
 > contracts you call, and `call` if you call contracts}."
 
 Rules:
@@ -381,19 +382,18 @@ stay in the wallet contract the whole time.
    Until a policy names it, the key answers `401 invalid_api_key` ("Invalid or
    revoked API key"): that is the expected answer while you wait.
 2. The owner stores the policy with your fingerprint as the wallet's key
-   (`authorized_key_hashes`) and removes the lost key. On the site: the
-   wallet's policy page (`https://app.outlayer.ai/wallet?wallet={working
-   account}`, which the owner has), "Which keys run the wallet?" → "Add a key"
-   → "I have only its fingerprint", then "Remove" on the lost key, then store.
-   The page opens a wallet only in a browser that holds one of its keys;
-   without one, the owner does it through the API with their own signature
-   (below). A locked policy needs its approvers. Say it so:
+   (`authorized_key_hashes`) and removes the lost key. On the site:
+   `https://app.outlayer.ai/wallet/manage`, sign in as the owner, open the
+   wallet's policy, "Which keys run the wallet?" → "Add a key" → "I have only
+   its fingerprint", then "Remove" on the lost key, then store. Without the
+   site, the owner does it through the API with their own signature (below).
+   A locked policy needs its approvers. Say it so:
 
-   > "I lost my machine; the funds stay in the wallet contract. Add my new
-   > key by its fingerprint `{fingerprint}` on my policy page (Which keys run
-   > the wallet? → Add a key → I have only its fingerprint), remove the old
-   > key from the list, and store the policy. If the old key is the one your
-   > browser holds, add mine first, then remove it."
+   > "I lost my machine; the funds stay in the wallet contract. Open
+   > https://app.outlayer.ai/wallet/manage, sign in as `{owner account}`, open
+   > my wallet's policy, add my new key by its fingerprint `{fingerprint}`
+   > (Which keys run the wallet? → Add a key → I have only its fingerprint),
+   > remove the old key from the list, and store the policy."
 
    **The list is the whole list**: a key the policy does not name stops
    working when the policy is stored. Read `authorized_key_hashes` of

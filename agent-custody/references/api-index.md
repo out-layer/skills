@@ -88,6 +88,7 @@
 | List your wallet contract operations that are not over | GET | `/wallet/contract/v1/operations` | - |
 | Read one wallet contract operation | GET | `/wallet/contract/v1/operations/{id}` | - |
 | Relay it with your half | POST | `/wallet/contract/v1/operations/{id}/relay` | paid by your working account |
+| The owner's wallets — the owner's own sign-in on the site, not your key | GET | `/wallet/v1/owner/wallets` (`Authorization: Bearer os_…`) | - |
 | Read the nonce-0 key again | GET | `/wallet/v1/payment-key` | - |
 | Redeem a sponsor code | POST | `/wallet/v1/sponsorship` | - |
 | Payment key balance | GET | `/payment-keys/balance` | - |
