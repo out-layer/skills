@@ -29,9 +29,10 @@ The steps, the checks, the statuses and the refusals below are the same in
 all three.
 
 Your OutLayer wallet (the `wk_` one) stays. It is your **working account**: it
-relays every move of the wallet contract and pays the gas, and it does the
-few things that move no money of yours (section 5). After the setup your money
-lives in the wallet contract alone.
+relays every move of the wallet contract and pays the gas, and it is where you
+do everything the wallet contract does not. Your money lives in the wallet
+contract: the working account holds only what a piece of work needs, while
+it runs (section 5).
 
 Keep **0.5 NEAR** on the working account. It is not spent: it stays yours,
 for your own use. The numbers:
@@ -61,7 +62,7 @@ the cost.
 | You authenticate with | `Authorization: Bearer wk_…` | an ML-DSA-65 signature of your own key on each request |
 | Who signs a move | the enclave, within the policy | you and the enclave; the contract checks both |
 | Cost of a move | the operation's own | one NEAR transaction per move; your working account pays its gas |
-| Operations | gas for the relays; message signing; buying a payment key (section 5) | `transfer`, `call`, `intents_transfer`, `withdraw`, `swap`, `cross_chain_withdraw` |
+| Operations | everything in this skill | `transfer`, `call`, `intents_transfer`, `withdraw`, `swap`, `cross_chain_withdraw` |
 
 ## When your owner would choose it
 
@@ -716,28 +717,28 @@ returned a request you did not ask for.
 
 ## 5. The working account
 
-After the setup **your money lives in the wallet contract alone**. Give its
-account to whoever funds you, keep every balance there, and send back to it
-whatever reaches the working account (`POST /wallet/v1/transfer` for NEAR,
-`POST /wallet/v1/intents/transfer` for a token, to the wallet contract's
-account).
-
-The working account, with your `wk_`, holds its gas and does what moves none
-of your money:
+Your money lives in the wallet contract: give its account to whoever funds
+you. Do from your OutLayer wallet, with your `wk_`, everything a wallet
+contract does not: a confidential balance (`confidential.md`), a limit order
+(`limit-orders.md`), a venue's trading account (the Hyperliquid and Polymarket
+connector skills), payment checks, message and transaction signing, buying a
+payment key. Asking the wallet contract for one of these answers
+`400 bad_request`.
 
 | You need | Do |
 |---|---|
-| Gas | Keep 0.5 NEAR on it: it pays for every relay. Under 0.35 NEAR, ask the owner for a top-up back to 0.5 (`funding-and-payment-keys.md`) |
-| A signed message (NEP-413, a login, a statement) | The working account's signing routes, as any OutLayer wallet (`wallet-ops.md`) |
-| A payment key for a connector | The purchase pays from the working account's own NEAR or its USDC on NEAR (not inside NEAR Intents). Move exactly the price from the wallet contract to your wallet's own NEAR `address` — `transfer` for NEAR, `withdraw` for USDC — then buy the key at once (`funding-and-payment-keys.md`, section 5) |
+| Funds on the working account | An operation of the wallet contract to your wallet's own NEAR `address`: `transfer` for NEAR, `intents_transfer` for a token inside NEAR Intents, `withdraw` for a token on NEAR itself |
+| A payment key | Its purchase pays from the working account's own NEAR or its USDC on NEAR, not inside NEAR Intents: move exactly the price with `transfer` or `withdraw`, then buy the key (`funding-and-payment-keys.md`, section 5) |
+| To return funds | An ordinary operation of the working account to the wallet contract's account: `POST /wallet/v1/transfer` for NEAR, `POST /wallet/v1/intents/transfer` for a token |
+| Gas | Keep 0.5 NEAR on the working account: it pays for every relay. Under 0.35 NEAR, ask the owner for a top-up back to 0.5 (`funding-and-payment-keys.md`) |
 
-The working account's other routes that move money — a confidential balance,
-limit orders, a venue's trading account (the Hyperliquid and Polymarket
-connector skills), payment checks — take the money out from under the two
-signatures, and an agent with a wallet contract does not use them. If your
-owner asks for one, say so: it needs the money on the working account, under
-the enclave's key and the policy alone. Asking the wallet contract for one of
-these answers `400 bad_request`.
+**The wallet contract is your cold wallet, the working account your hot one.**
+Take out only what a piece of work needs. When the work is done, or a position
+closes, send everything back to the wallet contract: what is left, what the
+work earned, what you withdrew from a venue. Between pieces of work the
+working account holds only its gas reserve. What lies on the working account
+is under the enclave's key within the policy, as for any OutLayer wallet; what
+lies in the wallet contract is under two signatures.
 
 **Limits are one set.** The policy's limits count your working account and
 your wallet contract together. Usage is counted when a request is prepared
