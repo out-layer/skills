@@ -111,6 +111,19 @@ the next payment to it asks again — if you will pay it regularly, say so, and
 the owner can add it to the list from the same page. Do not split the payment
 or aim it elsewhere while it waits; poll the request.
 
+**An address with terms of its own.** `rules.recipients` is a list of
+`{"address", "exempt", "limits", "over"}`. Read it before you plan a payment:
+
+| The address's entry | A transfer, withdrawal or intents transfer to it on NEAR | A withdrawal to another chain, a call, anything else to it |
+|---|---|---|
+| `exempt: true` | not counted in `rules.limits`, the hourly count or the approvals | judged as any address |
+| `limits` (its own caps) | held to them; past one `403 policy_denied` (`over: "refuse"`) or `pending_approval` (`over: "ask"`) | held to them as well; a delete to it is refused |
+
+An exempt address with caps of its own is held to those caps instead of the
+general ones. The address must still be on the address list. Ask the owner
+for an entry for an address you pay often and in amounts the daily limit does
+not fit; say which address and how much a day.
+
 **An amount that runs without asking.** `approval.auto_up_to` is
 `{"daily": {"<token>": "<amount>"}}` (also `hourly`, `monthly`): while what the
 wallet spent in that token in the window, plus this payment, is at most the

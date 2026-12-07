@@ -745,6 +745,19 @@ your wallet contract together. Usage is counted when a request is prepared
 (`awaiting_signature`) and is not given back: not when you never relay it, and
 not when it fails on chain. Ask only for what you will execute.
 
+**Moves between the two.** The site writes two entries of `rules.recipients`
+for a wallet with a contract (`funding-and-payment-keys.md`, "An address with
+terms of its own"):
+
+| Move | Under the site's policy |
+|---|---|
+| Working account → wallet contract | `exempt`: never limited, never asks. Return funds at any time |
+| Wallet contract → working account | `exempt` with the owner's daily amount per token: within it, not counted in the limits; past it `pending_approval` (or refused, if the owner chose so). Without an amount, it counts in the limits like any payment |
+
+Read the entries before you take funds out: take what the piece of work needs
+within the day's amount, and ask the owner for more in one message if it does
+not fit.
+
 ## 6. Without the SDK
 
 | You have | Do |
