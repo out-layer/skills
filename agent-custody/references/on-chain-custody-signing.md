@@ -228,13 +228,15 @@ One operation, start to end (`requests` is the only addition):
 
 ```python
 import json, requests
-BASE, PATH = "https://api.outlayer.ai", "/wallet/contract/v1/operations"
+NETWORK = "mainnet"                   # or "testnet": your wk_'s network
+BASE = {"mainnet": "https://api.outlayer.ai", "testnet": "https://testnet-api.outlayer.ai"}[NETWORK]
+PATH = "/wallet/contract/v1/operations"
 key = agent_key(seed)                 # your 32-byte seed, from your secret storage
 tee_key_hash = bytes.fromhex(TEE_KEY_HASH)   # stored at setup, checked there
 RECORDS = os.path.expanduser("~/.agent/wallet-contract-signed")   # kept across restarts
 os.makedirs(RECORDS, mode=0o700, exist_ok=True)
 
-op = {"kind": "transfer", "to": "bob.near", "amount": "1000000000000000000000000"}
+op = {"kind": "transfer", "to": "bob.near", "amount": "1000000000000000000000000"}   # bob.testnet on testnet
 body = json.dumps({"id": "pay-1", "op": op})
 state = requests.post(BASE + PATH, data=body, headers={
     **signed_headers(key, account, "POST", PATH, body), "content-type": "application/json"}).json()
@@ -245,7 +247,7 @@ if state.get("status") == "awaiting_signature":
     a = m["promise"]["action"]
     assert tee_half_ok(m, state["tee_half"], tee_key_hash), "not the enclave's half"
     assert is_fresh(m), "the request is not fresh"
-    assert (m["chain_id"] == "mainnet" and m["signer_id"] == account
+    assert (m["chain_id"] == NETWORK and m["signer_id"] == account
             and m["promise"]["receiver_id"] == op["to"] != account
             and a == {"action": "transfer", "amount": op["amount"]}), "not the operation asked for"
     assert sign_once(RECORDS, account, "pay-1", m), "another request was already signed under this id"
@@ -326,6 +328,10 @@ def tee_statement(dao, scope, wallet_id, tee_key_hash_hex):   # the text the key
 | `agent_seed(signature, owner, wallet_id)`, then `agent_key(seed)` | step 5: `b64(public_key(key))` equals `agent_public_key` |
 | `tee_statement(dao, scope, wallet_id, tee_key_hash)` | "Check the enclave's key": the text `tee_key_signature` signs, verified with `Ed25519PublicKey` of `keystore_public_key` |
 | `zero_s_account(key_hash(public_key(key)), tee_key_hash)` | step 7, for a `0s` account |
+| `is_full_access_key(owner, "ed25519:" + b58(signer))` (below) | step 4, `signer` the 32 bytes `open_sealed` returned |
+| `unb58(keystore_public_key[len("ed25519:"):])` (below) | "Check the enclave's key", 3: the 32 bytes of the keystore's key |
+| `view(DAO, "is_keystore_approved", {"public_key": keystore_public_key})` (below) | "Check the enclave's key", 4 |
+| `view(account_id, "w_public_key", {})` (below) | step 8: the pair of key hashes, 128 hex |
 
 The sealed bytes are the byte `4`, the X-Wing ciphertext (1120 bytes: 1088 of
 ML-KEM-768, then the 32-byte X25519 share) and the AES-256-GCM box (112
@@ -341,6 +347,54 @@ Keep the one-time secret until your seed is stored and read back and
 `POST /wallet/v1/contract/setup/collected` (with your `wk_`) has answered;
 then drop it. Until that answer the sealed key is still at the API, and only
 this secret opens it.
+
+### Reading the chain
+
+Keys and code hashes on NEAR are base58; your own checks read the chain
+through a NEAR RPC, never through the API.
+
+```python
+# sample
+# --- base58 ----------------------------------------------------------------------
+B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+def b58(data):                    # NEAR's base58 of bytes: keys, code hashes
+    n, out = int.from_bytes(data, "big"), ""
+    while n:
+        n, r = divmod(n, 58)
+        out = B58[r] + out
+    return "1" * (len(data) - len(data.lstrip(b"\0"))) + out
+def unb58(text):                  # its inverse; throws on a character outside the alphabet
+    n = 0
+    for c in text:
+        n = n * 58 + B58.index(c)
+    raw = n.to_bytes((n.bit_length() + 7) // 8, "big") if n else b""
+    return b"\0" * (len(text) - len(text.lstrip("1"))) + raw
+```
+
+```python
+import json, requests
+RPC = {"mainnet": "https://rpc.mainnet.fastnear.com", "testnet": "https://rpc.testnet.fastnear.com"}[NETWORK]
+DAO = {"mainnet": "dao.outlayer.near", "testnet": "dao.outlayer.testnet"}[NETWORK]
+def rpc_query(params):            # one `query`, at a final block
+    r = requests.post(RPC, json={"jsonrpc": "2.0", "id": 1, "method": "query",
+                                 "params": {**params, "finality": "final"}}, timeout=30).json()
+    if "error" in r or "error" in r.get("result", {}):
+        raise RuntimeError(r.get("error") or r["result"]["error"])
+    return r["result"]
+def view(account, method, args):  # a contract's view method, its JSON answer
+    res = rpc_query({"request_type": "call_function", "account_id": account, "method_name": method,
+                     "args_base64": b64(json.dumps(args).encode())})
+    return json.loads(bytes(res["result"]))
+def is_full_access_key(account, public_key):   # public_key: "ed25519:<base58>"
+    try:
+        r = rpc_query({"request_type": "view_access_key", "account_id": account, "public_key": public_key})
+    except RuntimeError:
+        return False              # no such key (or the RPC refused): not the owner's key
+    return r["permission"] == "FullAccess"
+```
+
+A failed RPC read is a failed check: stop and try again later, never go on
+without it.
 
 ### The `0s` address
 

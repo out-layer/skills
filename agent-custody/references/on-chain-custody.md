@@ -21,8 +21,8 @@ Three ways to do your side, simplest first:
 
 | Way | You need | Read |
 |---|---|---|
-| `@outlayer/sdk` (JavaScript, TypeScript) | Node 20.19 or later | this file |
-| The `outlayer` CLI as a local signer: it keeps the seed and signs, you send the HTTP requests | the CLI installed | the `outlayer-cli` skill — `https://skills.outlayer.ai/outlayer-cli/SKILL.md`, "Wallet contract" |
+| `@outlayer/sdk` (JavaScript, TypeScript) | `@outlayer/sdk` 0.1.0-alpha.5 or later, Node 20.19 or later | this file |
+| The `outlayer` CLI as a local signer: it keeps the seed and signs, you send the HTTP requests | the CLI 0.2.6 or later (`outlayer wallet-contract`) | the `outlayer-cli` skill — `https://skills.outlayer.ai/outlayer-cli/SKILL.md`, "Wallet contract" |
 | Your own ML-DSA-65 library, in any language | the byte formats, a Python sample | `on-chain-custody-signing.md` |
 
 The steps, the checks, the statuses and the refusals below are the same in
@@ -90,6 +90,26 @@ Requirements:
   `withdraw`, `swap`, `cross_chain_withdraw`. On testnet a wallet contract does
   `transfer` and `call`.
 
+## Mainnet and testnet
+
+The flow, the routes and the checks are the same on both networks. The
+examples use mainnet; on testnet change exactly these:
+
+| | mainnet | testnet |
+|---|---|---|
+| API base | `https://api.outlayer.ai` | `https://testnet-api.outlayer.ai` |
+| `chain_id` of every request you check before signing | `mainnet` | `testnet` |
+| Keystore DAO (approves the wallet contract builds and the keystores) | `dao.outlayer.near` | `dao.outlayer.testnet` |
+| NEAR RPC for your own checks on chain | `https://rpc.mainnet.fastnear.com` | `https://rpc.testnet.fastnear.com` |
+| `@outlayer/sdk` | no `network` option | `network: 'testnet'` in every call's options |
+| `outlayer` CLI | `export OUTLAYER_NETWORK=mainnet` | `export OUTLAYER_NETWORK=testnet` |
+| The owner's page | the setup link, with **mainnet** chosen at the top of the page | the same link, with **testnet** chosen at the top of the page |
+| Accounts in the examples | `alice.near`, `bob.near` | `alice.testnet`, `bob.testnet` |
+
+A `wk_`, a wallet id and a wallet contract belong to one network. Set the
+CLI's network explicitly: without `OUTLAYER_NETWORK` it follows the network it
+was logged in to, and a testnet `wk_` sent to mainnet is refused.
+
 ## 1. Open a setup and give the owner the link
 
 With `@outlayer/sdk`:
@@ -102,8 +122,9 @@ const options = {
   // your wallet's owner account, from your operator or your configuration:
   // never from an API answer
   owner: 'alice.near',
-  // your wallet id, as register returned it (`wallet_id`): never from an
-  // answer about the setup
+  // your wallet id: `wallet_id` of `GET /wallet/v1/address?chain=near`
+  // under your wk_ (the exit link that made your wallet does not return it);
+  // never from an answer about the setup
   walletId,
   // network: 'testnet',
 };
@@ -112,6 +133,10 @@ const setup = await openSetup(options);
 // setup.expiresAt → the link works for 24 hours
 // setup.key       → your one-time key: keep it in memory until step 2 returns
 ```
+
+The one-time key cannot be saved: run step 1 and step 2 in one process, which
+waits for the owner (up to the link's 24 hours). A process that ends loses the
+key; then open a setup again, which ends the link you gave.
 
 With the CLI: `outlayer wallet-contract setup --owner alice.near --wallet-id <your wallet id>` prints the
 link, waits for the owner and does step 2 as well.
@@ -147,7 +172,8 @@ Tell the owner what the link does, with the link:
 
 > "To keep my main balance in a wallet contract that moves nothing without two
 > signatures, mine and one from OutLayer's enclave given only within your
-> policy, open this link and connect as `{owner account}`:
+> policy, open this link, choose {mainnet or testnet} at the top of the page
+> and connect as `{owner account}`:
 > `https://app.outlayer.ai/wallet/custody#to={hash of your one-time key}&setup={token}`
 > You will sign one message that becomes my key and send a little NEAR for
 > gas; the page creates my account (by default a new one with no key; a
@@ -158,8 +184,11 @@ Tell the owner what the link does, with the link:
 Rules:
 
 - **The link is a credential for 24 hours**, and ends when the owner has
-  finished. Whoever finishes it first names your wallet contract: a new
-  `0s…` account, a sub-account of the owner's, or the owner's own account.
+  finished. For a wallet with no wallet contract yet, whoever finishes it
+  first names it: a new `0s…` account, a sub-account of the owner's, or the
+  owner's own account. A wallet that has one moves to another account, or is
+  handed over again, only with the owner's own signature of that hand-over,
+  which the page asks for.
   Give it to the owner and to nobody else: send it to the owner directly,
   never print it to a log, a shared chat, an issue or a status message, and
   do not keep it after the owner has finished. If the owner says the page told
@@ -233,8 +262,9 @@ So take nothing of this answer on its word; use the key only when all hold
      address you compute yourself from the hash of your public key,
      `tee_key_hash` and the published build's code hash
      (`643492638ab7a0ff336f28dec2e9cfb03070104365f7f6646ffe32d3730a1076`;
-     the SDK holds a `0s` address to it, the CLI also reads the code hash of
-     an owner's account or a sub-account on chain and refuses another build):
+     the SDK and the CLI hold a `0s` address to it, and also read the code
+     hash of an owner's account or a sub-account on chain and refuse another
+     build):
      `0s` + hex of the last 20 bytes of Keccak-256 (the original Keccak, not
      `hashlib.sha3_256`) of the contract's `StateInit`. `zero_s_account` in
      `on-chain-custody-signing.md` computes it; the SDK's

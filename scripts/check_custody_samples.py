@@ -116,6 +116,10 @@ ok(mine, "deterministic.json has a case on the sample's build")
 for case in mine:
     pair = bytes.fromhex(case["pair"])
     ok(s.zero_s_account(pair[:32], pair[32:]) == case["account_id"], f"0s address: {case['name']}")
+# base58: the build's code hash both ways, and leading zero bytes kept
+ok(s.unb58("7kAGM1qsPXaU2dL7vaUxwM3K4UhHmsq68HPtpbuUvga9") == s.BUILD, "base58 of the build's code hash")
+ok(s.b58(s.BUILD) == "7kAGM1qsPXaU2dL7vaUxwM3K4UhHmsq68HPtpbuUvga9", "the build's code hash in base58")
+ok(s.unb58(s.b58(b"\0\0" + s.BUILD)) == b"\0\0" + s.BUILD, "leading zero bytes in base58")
 ok(s.keccak256(b"").hex() == "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470", "Keccak-256 of nothing")
 
 # one request per operation id: the record is on disk, and a second request is refused

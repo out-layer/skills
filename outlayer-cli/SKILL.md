@@ -313,7 +313,10 @@ operation, sends one or relays one**: you call the API yourself and bring its
 answer to `sign`. The model, the operations, the statuses and the refusals:
 `https://skills.outlayer.ai/agent-custody/references/on-chain-custody.md`.
 
+Needs the CLI 0.2.6 or later.
+
 ```bash
+export OUTLAYER_NETWORK=mainnet       # or testnet: the network of your wk_ and your wallet contract
 export OUTLAYER_WALLET_KEY=wk_...     # for setup and collect only
 
 # 1. Set up. Give the printed link to the wallet's owner; the command waits for them.
@@ -339,8 +342,12 @@ outlayer wallet-contract forget     # remove the seed and the record; --setup-ke
 ```
 
 - `--owner` is the owner's account and `--wallet-id` your OutLayer wallet's id
-  (from `register`), both as you know them from your operator or your
-  configuration, never from an API answer. `setup` and `collect` verify the
+  (`wallet_id` of `GET /wallet/v1/address?chain=near` under your `wk_`), both
+  as you know them from your operator or your configuration, never from an
+  answer about the setup. Set `OUTLAYER_NETWORK` every time: without it the
+  CLI follows the network it was logged in to, and a `wk_` of the other
+  network is refused. The owner chooses the same network at the top of the
+  setup page. `setup` and `collect` verify the
   owner's signature, the keystore's statement and the account on chain, store
   the seed, read it back, and only then tell the API to drop its sealed copy.
 - `sign` reads the contract's pair from the chain and refuses, naming the

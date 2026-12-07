@@ -50,8 +50,9 @@ Paths below are relative to this file. Fetched over HTTP, the base is
 ## Configuration
 
 **Both networks work.** Every example below uses the mainnet host; on testnet
-substitute the base URL and nothing else — the paths, headers and bodies are
-identical.
+substitute the base URL — the paths, headers and bodies are identical. On-chain
+custody also names the network in what you check and sign (`chain_id`, the
+keystore DAO, the RPC): its reference has the table.
 
 | | mainnet | testnet |
 |---|---|---|
@@ -61,6 +62,8 @@ identical.
 | Curated connectors | `connectors.outlayer.near` | `connectors.outlayer.testnet` |
 | Stablecoin (what you pay US in) | USDC `17208628f84f5d6ad33f0da3bbbeb27ffcb398eac501a31bd6ad2011e36133a1` | `usdc.fakes.testnet` |
 | Decimals | 6 — `10000000` is $10.00 | 6 |
+| Keystore DAO | `dao.outlayer.near` | `dao.outlayer.testnet` |
+| NEAR RPC | `https://rpc.mainnet.fastnear.com` | `https://rpc.testnet.fastnear.com` |
 
 There is no network PARAMETER anywhere. The host is the choice: a `wk_` minted
 on one network means nothing on the other, and so does a wallet address.
@@ -236,7 +239,7 @@ phishing attempt looks like.
 
 | You want | Say this, with this link |
 |---|---|
-| **A wallet contract for your main balance** (on-chain custody) | "Open this and follow the steps — it sets up an account of yours that pays out only when both I and OutLayer's enclave sign, under the policy you set: `https://app.outlayer.ai/wallet/custody#to={hash of your one-time key}&setup={token}`" — the token comes from `POST /wallet/v1/contract/setup`, `to` is the SHA3-256 of the one-time X-Wing key you sent it; see `references/on-chain-custody.md` |
+| **A wallet contract for your main balance** (on-chain custody) | "Open this, choose {mainnet or testnet} at the top of the page and follow the steps — it sets up an account of yours that pays out only when both I and OutLayer's enclave sign, under the policy you set: `https://app.outlayer.ai/wallet/custody#to={hash of your one-time key}&setup={token}`" — the token comes from `POST /wallet/v1/contract/setup`, `to` is the SHA3-256 of the one-time X-Wing key you sent it; see `references/on-chain-custody.md` |
 | **A credential for a connector** | "The <service> connector needs its API token. Store it here — it is encrypted in your browser and I never see it: `https://app.outlayer.ai/secrets?project={connector_project_id}&name={VAR_NAME}`" |
 | **A limit on what you may spend** | "I can spend from your account now. Set a cap, an address list, or an approval threshold here: `https://app.outlayer.ai/wallet?key={api_key}`" |
 | **To pay an address the policy does not list** | "My policy lets me pay only listed addresses, and `{address}` is not one of them. It is <who it is and why I need to pay it>. Open this to add it, check the address, and sign: `https://app.outlayer.ai/wallet?wallet={near_account_id}&add_address={address}`" — see `references/funding-and-payment-keys.md` §4 |
