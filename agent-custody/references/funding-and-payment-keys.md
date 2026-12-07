@@ -28,7 +28,7 @@ The page includes a toggle so the user can switch between direct transfer and In
 https://app.outlayer.ai/wallet/fund?to={near_account_id}&amount=10&token=17208628f84f5d6ad33f0da3bbbeb27ffcb398eac501a31bd6ad2011e36133a1&msg=Fund+my+trading+balance&dest=intents
 ```
 
-## 4. Request Policy from User (Optional)
+## 4. Request a policy from the user (required before a wallet contract is funded)
 
 A policy defines spending limits, address whitelists, and multisig rules.
 

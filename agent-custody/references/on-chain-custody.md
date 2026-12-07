@@ -45,7 +45,11 @@ for your own use. The numbers:
   times today's, and the 0.2 above the check pays for about 300 transfers; if the price goes
   higher, a relay answers `402 wallet_underfunded` and you ask for more.
 
-Ask your owner for 0.5 NEAR on the working account when the setup is done.
+Ask your owner for the 0.5 NEAR together with the setup link, not after it:
+the working account is `address` of `GET /wallet/v1/address?chain=near`.
+**The money you work with goes to the wallet contract**, the `0s…` (or other)
+account the setup names: that is the address you give for funding, never the
+working account.
 Read its balance (`GET /wallet/v1/balance?chain=near` with your `wk_`) before
 a run of moves; under 0.35 NEAR, ask once for a top-up back to 0.5. A relay
 the account cannot cover answers `402 wallet_underfunded` with the balance and
@@ -85,7 +89,17 @@ Requirements:
   a wallet contract does, as with your working account; tell the owner to set
   the policy before they fund the wallet. Once a policy is stored the enclave
   signs only what it allows, and only under a policy the owner account stored:
-  one stored by another account answers `403 policy_denied`.
+  one stored by another account answers `403 policy_denied`. One policy holds
+  for the whole wallet: it is stored under the working account's key and
+  governs the wallet contract and the working account alike, with one set of
+  counters.
+- **Tell the owner what the policy must allow.** The site's protected start
+  lets money leave only to the owner and the working account, with no
+  contract calls: your first payment from the wallet contract is refused
+  under it. Name what you need: every recipient and every contract you call
+  on the address list (when the policy uses one), `call` among its
+  transaction types when you call contracts. A call's attached deposit counts
+  as NEAR spent against the limits.
 - **Operations inside NEAR Intents are mainnet only**: `intents_transfer`,
   `withdraw`, `swap`, `cross_chain_withdraw`. On testnet a wallet contract does
   `transfer` and `call`.
@@ -135,8 +149,12 @@ const setup = await openSetup(options);
 ```
 
 The one-time key cannot be saved: run step 1 and step 2 in one process, which
-waits for the owner (up to the link's 24 hours). A process that ends loses the
-key; then open a setup again, which ends the link you gave.
+waits for the owner (up to the link's 24 hours). An agent that works in turns
+starts that process in the background: it opens the setup, writes the link to
+a file for you to send, calls `collectSetup` every 15 to 30 seconds with
+`store`, and writes the outcome to a file you read on your next turn. A
+process that ends before the owner finishes loses the key; then open a setup
+again, which ends the link you gave, and send the new one.
 
 With the CLI: `outlayer wallet-contract setup --owner alice.near --wallet-id <your wallet id>` prints the
 link, waits for the owner and does step 2 as well.
@@ -175,11 +193,14 @@ Tell the owner what the link does, with the link:
 > policy, open this link, choose {mainnet or testnet} at the top of the page
 > and connect as `{owner account}`:
 > `https://app.outlayer.ai/wallet/custody#to={hash of your one-time key}&setup={token}`
-> You will sign one message that becomes my key and send a little NEAR for
-> gas; the page creates my account (by default a new one with no key; a
-> sub-account of yours or your own account are the other options). The link
-> works for 24 hours. Set my policy before you fund the wallet: until you
-> do, nothing limits what I can move from it."
+> You will sign one message that becomes my key and send 0.02 NEAR for the
+> fees, most of which comes back to you; the page creates my account (by
+> default a new one with no key; a sub-account of yours or your own account
+> are the other options). The link works for 24 hours. Please also send
+> 0.5 NEAR to my working account `{working account}`, which pays the gas of
+> my moves. Set my policy before you fund the wallet: until you do, nothing
+> limits what I can move from it. It has to allow {your recipients and the
+> contracts you call, and `call` if you call contracts}."
 
 Rules:
 
@@ -265,7 +286,10 @@ So take nothing of this answer on its word; use the key only when all hold
      (`643492638ab7a0ff336f28dec2e9cfb03070104365f7f6646ffe32d3730a1076`;
      the SDK and the CLI hold a `0s` address to it, and also read the code
      hash of an owner's account or a sub-account on chain and refuse another
-     build):
+     build). On chain, `view_account` of a `0s` account shows the build as
+     `global_contract_hash`, in base58
+     (`7kAGM1qsPXaU2dL7vaUxwM3K4UhHmsq68HPtpbuUvga9`); its `code_hash` is
+     `11111111111111111111111111111111`:
      `0s` + hex of the last 20 bytes of Keccak-256 (the original Keccak, not
      `hashlib.sha3_256`) of the contract's `StateInit`. `zero_s_account` in
      `on-chain-custody-signing.md` computes it; the SDK's
@@ -354,22 +378,47 @@ stay in the wallet contract the whole time.
 
 1. Make a new key: `wk_` and 64 random lowercase hex characters. Give the owner
    its SHA-256 fingerprint (hex of the hash of the whole string), never the key.
+   Until a policy names it, the key answers `401 invalid_api_key` ("Invalid or
+   revoked API key"): that is the expected answer while you wait.
 2. The owner stores the policy with your fingerprint as the wallet's key
-   (`authorized_key_hashes`). On the site this is the policy page, list of
-   keys, "add by fingerprint"; the page opens a wallet only in a browser that
-   holds one of its keys. Without one, the owner does it through the API with
-   their own signature (below). A locked policy needs its approvers.
+   (`authorized_key_hashes`) and removes the lost key. On the site: the
+   wallet's policy page (`https://app.outlayer.ai/wallet?wallet={working
+   account}`, which the owner has), "Which keys run the wallet?" → "Add a key"
+   → "I have only its fingerprint", then "Remove" on the lost key, then store.
+   The page opens a wallet only in a browser that holds one of its keys;
+   without one, the owner does it through the API with their own signature
+   (below). A locked policy needs its approvers. Say it so:
+
+   > "I lost my machine; the funds stay in the wallet contract. Add my new
+   > key by its fingerprint `{fingerprint}` on my policy page (Which keys run
+   > the wallet? → Add a key → I have only its fingerprint), remove the old
+   > key from the list, and store the policy. If the old key is the one your
+   > browser holds, add mine first, then remove it."
+
    **The list is the whole list**: a key the policy does not name stops
-   working when the policy is stored, the key the wallet was created with
-   included. So the lost key is out in the same step, and nothing is left to
-   revoke. A key of another machine that should keep working goes into the
-   list beside yours.
+   working when the policy is stored. Read `authorized_key_hashes` of
+   `GET /wallet/v1/policy` after the owner stored it: if the lost key's
+   fingerprint is still there, the lost machine still runs the working
+   account — ask the owner to remove it.
 3. Wait until `GET /wallet/v1/address?chain=near` answers to your new key (a
-   few seconds). Open a setup with it and give the owner the link (section 1).
-   The owner signs with the key used at the first setup, then signs once more
-   on the page to give you the key of that wallet contract: a wallet that has
-   one is set up again only with the owner's word, never with your `wk_`
-   alone. You collect the same agent key (section 2), for the same account.
+   few seconds). Open a setup with it and give the owner the link. The owner
+   signs with the key used at the first setup, then signs once more on the
+   page to give you the key of that wallet contract: a wallet that has one is
+   set up again only with the owner's word, never with your `wk_` alone. You
+   collect the same agent key (section 2), for the same account. Say it so:
+
+   > "Open this link, choose {mainnet or testnet} at the top of the page and
+   > connect as `{owner account}`: {link}. Sign the message with the same key
+   > of your account you used the first time — another key makes another
+   > agent key — then sign once more to give me the key of the wallet
+   > contract I already have. Nothing moves."
+
+   Until the new setup is opened, `GET /wallet/v1/contract/setup` still
+   answers the previous one, its account and agent key included: take the
+   account only from the collect (section 2), never from that answer.
+4. A wallet created from a link with a named seed (`{"seed": "…"}` in
+   `POST /wallet/v1/exit-link`) is found by that seed again: keep it where
+   you keep your configuration, not only on the machine.
 
 #### The owner's part through the API
 
@@ -512,7 +561,28 @@ const state = await contract.run('pay-1', op);
 ```
 
 `run` asks, checks the returned request, signs your half and relays. `ask`,
-`relay` and `get` are its steps, for when you drive them yourself.
+`relay` and `get` are its steps, for when you drive them yourself. The SDK
+keeps what it signed in memory only: keep each id, its operation and the hash
+you signed on disk yourself (see "After a restart" below).
+
+`message`, the request you check and sign, for a transfer and for a call:
+
+```json
+{"chain_id": "mainnet", "signer_id": "0s…", "nonce": 0, "created_at_ns": "1800000000123456789",
+ "promise": {"receiver_id": "bob.near", "action": {"action": "transfer", "amount": "1000000000000000000000000"}}}
+{"chain_id": "mainnet", "signer_id": "0s…", "nonce": 1, "created_at_ns": "1800000000123456789",
+ "promise": {"receiver_id": "app.near", "action": {"action": "function_call", "function_name": "do_it",
+             "args": "eyJ4IjoxfQ==", "deposit": "1", "gas": "30000000000000"}}}
+```
+
+`promise.action` is one object. Every kind of a wallet contract is one of
+these two actions: a transfer, or a function call (the NEAR Intents kinds
+are calls to `intents.near`).
+
+After it ran, the wallet contract's receipt logs an `EVENT_JSON` with
+`"standard": "wallet"`, `"event": "signed_request"` and the request's hash in
+base58: the same hash you signed, a check that the chain executed exactly
+your request.
 
 Amounts are strings in the smallest unit (yoctoNEAR for NEAR, 24 decimals; the
 token's own for a token). A token is its id inside NEAR Intents,
@@ -684,9 +754,11 @@ about 7 KB.
 The answer of all three operation routes has the same shape: `id`, `status`,
 `request_hash` always; `approval_id` while `pending_approval`; `message` and
 `tee_half` while `awaiting_signature`; `tx_hash` from `relayed` on; `result`
-on `success` and `failed`; `reason` on `closed`; `quote` and `route_status`
+on `failed`, and on `success` when the call returned a JSON value; `reason` on `closed`; `quote` and `route_status`
 for a route through 1Click. `request_hash` is the hash of your operation, what
 approvers sign; it is not the hash of `message`, and it is not what you sign.
+Two operations of the same content have the same `request_hash`: a vote names
+its `approval_id` as well, so it counts for that approval alone, once.
 
 ## 7. Refusals
 

@@ -209,10 +209,10 @@ Response:
   "wallet_id": "a1b2c3d4-...",
   "chain": "near",
   "address": "36842e2f73d0b7b2f2af6e0d94a7a997398c2c09d9cf09ca3fa23b5426fccf88",
-  "public_key": "ed25519:<base58>"
+  "public_key": "ed25519:36842e2f…ccf88"
 }
 ```
-The NEAR account is the **`address`** field (there is no `account_id` field here — that name only appears on `/wallet/v1/balance`). This is the default setup — your wallet derives from OutLayer's shared vault, nothing to configure, and nobody can take its keys out. (An `exit_owner` field appears for a wallet whose owner can leave with its keys; an optional `vault_id` field for the rare keys bound to a dedicated customer vault. Either gives the user an exit — see `references/register-and-auth.md`.)
+The NEAR account is the **`address`** field (there is no `account_id` field here — that name only appears on `/wallet/v1/balance`); `public_key` is `ed25519:` and the same 64 hex characters. This is the default setup — your wallet derives from OutLayer's shared vault, nothing to configure, and nobody can take its keys out. (An `exit_owner` field appears for a wallet whose owner can leave with its keys; an optional `vault_id` field for the rare keys bound to a dedicated customer vault. Either gives the user an exit — see `references/register-and-auth.md`.)
 
 Supported chains: `near`, all EVM chains (`ethereum`, `polygon`, `base`, `arbitrum`, `optimism`, `bsc`, `avalanche`, and aliases `eth`/`pol`/`matic`/`arb`/`op`/`avax`), and `solana` (alias `sol`). **All EVM chains return ONE shared secp256k1 `0x` address** (the same EOA on every EVM network); `solana` returns the wallet's own base58 ed25519 address (the pubkey IS the address). `bitcoin` is still gated (`UnsupportedChain`). To sign for the EVM or the Solana address see `references/signing-evm-solana.md`; for cross-chain value movement use `/intents/deposit/cross-chain` and `/intents/withdraw` with the `chain` param.
 
@@ -232,18 +232,19 @@ both fields in the same body is rejected with a 400.)
 
 ## Things only the user can do — hand them a link
 
-Five steps need a human: they need a NEAR key you do not have, or money you
+Six steps need a human: they need a NEAR key you do not have, or money you
 cannot spend. For each there is a page. **Send the link with a sentence saying
 what it is for** — a bare URL from an agent asking for account access is what a
 phishing attempt looks like.
 
 | You want | Say this, with this link |
 |---|---|
-| **A wallet contract for your main balance** (on-chain custody) | "Open this, choose {mainnet or testnet} at the top of the page, connect as `{owner account}` and follow the steps — it sets up an account of yours that pays out only when both I and OutLayer's enclave sign, under the policy you set. Set my policy before you fund it: `https://app.outlayer.ai/wallet/custody#to={hash of your one-time key}&setup={token}`" — the token comes from `POST /wallet/v1/contract/setup`, `to` is the SHA3-256 of the one-time X-Wing key you sent it; see `references/on-chain-custody.md` |
+| **A wallet your owner can leave with** | The sentence and link of `references/register-and-auth.md`, "A wallet whose owner can leave with its keys": `https://app.outlayer.ai/exit?link={link}` from `POST /wallet/v1/exit-link` |
+| **A wallet contract for your main balance** (on-chain custody) | The sentence of `references/on-chain-custody.md` §1, with `https://app.outlayer.ai/wallet/custody#to={hash of your one-time key}&setup={token}` — the token comes from `POST /wallet/v1/contract/setup`, `to` is the SHA3-256 of the one-time X-Wing key you sent it |
 | **A credential for a connector** | "The <service> connector needs its API token. Store it here — it is encrypted in your browser and I never see it: `https://app.outlayer.ai/secrets?project={connector_project_id}&name={VAR_NAME}`" |
-| **A limit on what you may spend** | "I can spend from your account now. Set a cap, an address list, or an approval threshold here: `https://app.outlayer.ai/wallet?key={api_key}`" |
+| **A limit on what you may spend** | "I can spend from your account now. Set a cap, an address list, or an approval threshold here: `https://app.outlayer.ai/wallet?key={api_key}`" — this link carries your key: send it to the owner alone, directly, never in a shared chat or a log; the owner's browser keeps it as its key for the wallet. Once a policy is stored the owner reaches it at `https://app.outlayer.ai/wallet?wallet={address}` in that browser. For a wallet contract, say what the policy must allow (`references/on-chain-custody.md`, Requirements) |
 | **To pay an address the policy does not list** | "My policy lets me pay only listed addresses, and `{address}` is not one of them. It is <who it is and why I need to pay it>. Open this to add it, check the address, and sign: `https://app.outlayer.ai/wallet?wallet={near_account_id}&add_address={address}`" — see `references/funding-and-payment-keys.md` §4 |
-| **Money to work with** | "Fund me here: `https://app.outlayer.ai/wallet/fund?to={near_account_id}&amount={amount}&token={token}&msg={message}&dest=intents`" |
+| **Money to work with** | "Fund me here: `https://app.outlayer.ai/wallet/fund?to={near_account_id}&amount={amount}&token={token}&msg={message}&dest=intents`" — with a wallet contract, `to` is the wallet contract's account (`0s…`), where your money lives; the working account gets only its 0.5 NEAR for gas |
 
 Two rules for all five:
 
