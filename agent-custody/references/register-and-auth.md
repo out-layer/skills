@@ -224,6 +224,10 @@ curl -s -X POST -H "Content-Type: application/json" -d '{}' \
    > of OutLayer yourself at any time. Open it, connect your NEAR account
    > (`{owner account}`), register once as an owner (a 0.05 NEAR fee, not returned), choose
    > the exit window and sign to create the wallet. {link}"
+
+   When a wallet contract follows (on-chain custody, `on-chain-custody.md`), add: "Do not set
+   a policy yet: my next link sets up the wallet contract, and then you set both of its
+   policies together. Reply with the NEAR account you signed with."
 3. Poll until they are done. Until then the key answers `401 invalid_api_key` ("Invalid or
    revoked API key") — the expected answer while you wait; the address after:
 

@@ -10,7 +10,7 @@ metadata:
 
 # OutLayer Agent Custody Wallet
 
-Multi-chain custody wallet for AI agents. Supports NEAR transfers, smart contract calls, and cross-chain swaps via NEAR Intents protocol - no gas tokens needed on destination chains.
+Multi-chain custody wallet for AI agents: NEAR transfers, contract calls, and cross-chain swaps via NEAR Intents.
 
 It covers value and keys, nothing else. A task that is not about holding, moving or signing for money is not a task for this skill — answer it as you would with the skill absent, and do not route it to an endpoint.
 
@@ -40,6 +40,7 @@ Paths below are relative to this file. Fetched over HTTP, the base is
 | Act as `alice.near` instead of a hex address; spend from a user's account under their policy | `references/account-binding.md` |
 | Your main balance is a wallet contract (on-chain custody): setup, operations, signing your half, refusals | `references/on-chain-custody.md` |
 | Sign for your wallet contract with your own ML-DSA-65 library, no SDK and no CLI: the signed bytes, the request's hash, a Python sample | `references/on-chain-custody-signing.md` |
+| Check that the policy the API reports is the one on chain — optional | `references/verify-your-policy.md` |
 | Call a connector: the free trial, the subscription, reading a `/call` refusal, asking the owner for a credential | the `outlayer-connectors` skill — `https://skills.outlayer.ai/outlayer-connectors/SKILL.md` |
 | Ask the user for money or for a spend policy; create a payment key | `references/funding-and-payment-keys.md` |
 | Drive the `outlayer` CLI with a `wk_` instead of a NEAR key | the `outlayer-cli` skill — `https://skills.outlayer.ai/outlayer-cli/SKILL.md` |
@@ -69,17 +70,14 @@ There is no network PARAMETER anywhere. The host is the choice: a `wk_` minted
 on one network means nothing on the other, and so does a wallet address.
 
 **Do not guess the testnet host.** It is `testnet-api.outlayer.ai` — not
-`api-testnet.` and not `testnet.api.`. Those do not resolve, and an agent that
-tried them once concluded from the failure that testnet was unsupported and
-refused a user's request.
+`api-testnet.` and not `testnet.api.`, which do not resolve.
 
 **Testnet caveat:** NEAR Intents do not exist there — no solvers. Swaps,
 cross-chain withdrawals and intents balances are mainnet-only, and the
 coordinator answers `503` for them on testnet. Everything else — wallets,
 policies, payment keys, connectors, account binding — works on both.
 
-The USDT you see in the wallet examples further down is just an example of a
-token a wallet can hold and move; it is not what OutLayer charges in.
+USDT in the examples below is a token a wallet holds, not what OutLayer charges in.
 
 ## Gas Model
 
@@ -133,6 +131,12 @@ register another, and read the policy before you plan
 (`GET /wallet/v1/policy`). With a wallet contract read its own policy too
 (`?of=wallet_contract`): `references/on-chain-custody.md`, section 5.
 
+**A wallet with an owner — required for on-chain custody (a wallet
+contract) — does not start here**: start with `POST /wallet/v1/exit-link`
+(`references/register-and-auth.md`). A `/register` wallet has no owner, and
+on-chain custody refuses it with `400 bad_request` ("On-chain custody is for a
+wallet with an owner…").
+
 Otherwise call the registration endpoint. **No auth, no signature, no CLI, no wallet of
 your own** — an empty POST is the whole thing, and the network is decided by
 which host you send it to.
@@ -170,7 +174,7 @@ Response:
 
 **Important:** Persist the `api_key` to a file or session state immediately after registration. If you lose the key, recovery depends on the user having set a policy (see Key Recovery in `references/register-and-auth.md`).
 
-The `near_account_id` is the NEAR implicit account (hex public key). Cross-chain transfers (Ethereum, Bitcoin, Solana, etc.) are handled via NEAR Intents - no gas tokens needed on other chains.
+The `near_account_id` is the NEAR implicit account (hex public key).
 
 ## Wallet Operations
 
@@ -240,13 +244,13 @@ phishing attempt looks like.
 | You want | Say this, with this link |
 |---|---|
 | **A wallet your owner can leave with** | The sentence and link of `references/register-and-auth.md`, "A wallet whose owner can leave with its keys": `https://app.outlayer.ai/exit?link={link}` from `POST /wallet/v1/exit-link` |
-| **A wallet contract for your main balance** (on-chain custody) | The sentence of `references/on-chain-custody.md` §1, with `https://app.outlayer.ai/wallet/custody#to={hash of your one-time key}&setup={token}` — the token comes from `POST /wallet/v1/contract/setup`, `to` is the SHA3-256 of the one-time X-Wing key you sent it |
+| **A wallet contract for your main balance** (on-chain custody) | Four round trips, in order: the exit link above, the setup link with gas, both policies, then funds — `references/on-chain-custody.md`, "The owner's round trips, in order". The setup link is `https://app.outlayer.ai/wallet/custody#to={hash of your one-time key}&setup={token}` |
 | **A credential for a connector** | "The <service> connector needs its API token. Store it here — it is encrypted in your browser and I never see it: `https://app.outlayer.ai/secrets?project={connector_project_id}&name={VAR_NAME}`" |
 | **A limit on what you may spend** | A wallet with an owner (`exit_owner` in `GET /wallet/v1/address`): "I can spend from your account now. Set a cap, an address list, or an approval threshold: open `https://app.outlayer.ai/wallet?owner_wallet={wallet_id}`, sign in as `{owner account}` and store it." The link carries no key; the owner signs in with their own wallet (also on `https://app.outlayer.ai/wallet/manage`, which lists every wallet they own). For a wallet contract, ask for both policies and say what the wallet contract's must allow (`references/on-chain-custody.md`, Requirements). A wallet with no owner: "… here: `https://app.outlayer.ai/wallet?key={api_key}`" — this link carries your key: send it to the owner alone, directly, never in a shared chat or a log |
 | **To pay an address the policy does not list** | "My policy lets me pay only listed addresses, and `{address}` is not one of them. It is <who it is and why I need to pay it>. Open this to add it, check the address, and sign: `https://app.outlayer.ai/wallet?owner_wallet={wallet_id}&add_address={address}`" (a wallet with no owner: `?wallet={near_account_id}&add_address={address}`) — see `references/funding-and-payment-keys.md` §4 |
-| **Money to work with** | "Fund me here: `https://app.outlayer.ai/wallet/fund?to={near_account_id}&amount={amount}&token={token}&msg={message}&dest=intents`" — with a wallet contract, `to` is the wallet contract's account (`0s…`), where your money lives; the working account gets only its 0.5 NEAR for gas |
+| **Money to work with** | "Fund me here: `https://app.outlayer.ai/wallet/fund?to={near_account_id}&token={token}&network={mainnet or testnet}&amount={amount}&msg={message}&dest=intents`" — always send `network`: the page then refuses the other network, where the same 64-hex account belongs to someone else; `amount` is optional. With a wallet contract, `to` is the wallet contract's account (`0s…`), where your money lives; the working account gets only its 0.5 NEAR for gas |
 
-Two rules for all five:
+Two rules for all six:
 
 * **Never ask for the secret itself in chat.** Not the token, not the seed
   phrase, not the private key. The pages encrypt in the browser precisely so
@@ -281,4 +285,4 @@ Two rules for all five:
 - Store the API key as a secret - never log or expose it.
 - NEAR amounts are in yoctoNEAR (1 NEAR = 10^24 yoctoNEAR).
 - **Never interpolate variables directly into JSON in bash `-d` args.** Characters like `$`, `!`, and quotes break JSON. Build the body with `python3 -c "import json; print(json.dumps({...}))"` or write to a temp file with `cat > /tmp/body.json << 'EOF'`, then use `curl -d @/tmp/body.json`.
-- **Long URLs (fund links, handoff links) break in terminal.** When you generate a URL with query params (especially fund links with token contract IDs), open it directly in the browser instead of printing. Use `open "URL"` (macOS) or `xdg-open "URL"` (Linux). Always offer to open rather than risk the user copying a truncated URL that won't work.
+- **Long URLs (fund links, handoff links) break in a terminal.** Offer to open them in the browser (`open "URL"` on macOS, `xdg-open "URL"` on Linux) rather than risk a truncated copy.

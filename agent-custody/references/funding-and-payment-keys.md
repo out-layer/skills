@@ -8,14 +8,15 @@ NEAR balance is needed for on-chain operations (`/call`, `/transfer`). Intents b
 
 **Fund link format:**
 ```
-https://app.outlayer.ai/wallet/fund?to={near_account_id}&amount={amount}&token={token}&msg={message}&dest=intents
+https://app.outlayer.ai/wallet/fund?to={account}&token={token}&network={mainnet|testnet}&amount={amount}&msg={message}&dest=intents
 ```
 
 | Param | Required | Description |
 |-------|----------|-------------|
-| `to` | yes | Agent's NEAR account (the `near_account_id` from registration) |
-| `amount` | yes | Human-readable amount (e.g. `1` for 1 NEAR, `10` for 10 USDT) |
+| `to` | yes | The account to fund: your `near_account_id`; with a wallet contract, the wallet contract's account for money and the working account for gas (`on-chain-custody.md`) |
 | `token` | no | `near` (default) or FT contract ID (e.g. `usdt.tether-token.near`) |
+| `network` | always send it | `mainnet` or `testnet`. The page refuses to send on the other network and offers to switch: a 64-hex implicit account exists on both, and a payment on the wrong one pays someone else |
+| `amount` | no | Human-readable amount (e.g. `1` for 1 NEAR, `10` for 10 USDT); without it the user types it |
 | `msg` | no | Message to display to the user (URL-encoded) |
 | `dest` | no | `intents` - deposit directly to agent's Intents balance (FT tokens only) |
 
@@ -25,7 +26,7 @@ The page includes a toggle so the user can switch between direct transfer and In
 
 **Example - request 10 USDC to Intents balance:**
 ```
-https://app.outlayer.ai/wallet/fund?to={near_account_id}&amount=10&token=17208628f84f5d6ad33f0da3bbbeb27ffcb398eac501a31bd6ad2011e36133a1&msg=Fund+my+trading+balance&dest=intents
+https://app.outlayer.ai/wallet/fund?to={near_account_id}&token=17208628f84f5d6ad33f0da3bbbeb27ffcb398eac501a31bd6ad2011e36133a1&network=mainnet&amount=10&msg=Fund+my+trading+balance&dest=intents
 ```
 
 ## 4. Request a policy from the user (required before a wallet contract is funded)
@@ -53,10 +54,17 @@ owner link opens both. Which judges what, and how money moves between them:
 
 ### A wallet under an address list
 
-An owner who created the wallet for you usually starts it protected: money
-leaves only to the addresses the policy lists (at first the owner's own account,
-the wallet's, and your wallet contract when you have one), contract calls are off, and every other capability is off
-until the owner switches it on. Read it before you plan:
+An owner who created the wallet for you usually starts it protected (the
+site's "Basic protection"): money leaves only to the addresses the policy lists
+(at first the owner's own account, the wallet's, and your wallet contract when
+you have one), as `transfer`, `intents_withdraw` or `intents_transfer`, and
+also to another chain (`cross_chain_withdraw` is on, to a listed address).
+Contract calls are off, and every other capability is off until the owner
+switches it on. Only NEAR and the tokens with a limit row move: the start sets
+`rules.limits.daily` to 1 NEAR (`native`) and, on mainnet, 10 USDC; the owner
+can change both before storing. A token with a limit row and no amount in it
+moves with no limit. A wallet contract's protected start differs:
+`on-chain-custody.md`, Requirements. Read it before you plan:
 
 ```bash
 curl -s -H "Authorization: Bearer $API_KEY" "https://api.outlayer.ai/wallet/v1/policy"
@@ -125,11 +133,15 @@ is not counted in `rules.limits` or the hourly count and does not wait for
 approval. The kinds, the tokens, the address list and the hours still apply. A
 send to another chain or a `/wallet/v1/call` to it (an `ft_transfer` of a token
 on your NEAR account included) is counted like any other. The `usage` a policy
-read returns includes the exempt payments. With a wallet contract, the site's
+read returns is gross: it includes the exempt payments, which the limits do not
+count. What is left of a limit for counted payments is not readable from the
+API; estimate it yourself as the limit minus (`usage` for that token and window
+minus what you paid to exempt addresses in the same window, from your own log).
+With a wallet contract, the site's
 protected start lists the wallet contract here: NEAR and tokens inside NEAR
 Intents you return to it are never stopped by your working account's limits,
 whatever you spent that day. The token list still holds: under the protected
-start, NEAR and the tokens with a limit row; a token without one cannot be
+start, NEAR and the tokens with a limit row (USDC on mainnet); a token without one cannot be
 returned until the owner adds a row. A token you took out with `withdraw`
 lies on your NEAR account and returns only by that counted `ft_transfer`
 call, which the protected start does not allow: take a token you will return

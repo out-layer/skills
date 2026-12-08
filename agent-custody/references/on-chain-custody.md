@@ -40,18 +40,27 @@ for your own use. The numbers:
 - A relay is sent only while the working account holds at least **0.3 NEAR**.
   The node checks that it could pay the relay's 300 Tgas at ten times today's
   gas price (0.0001 NEAR per Tgas). The 0.3 is checked, not taken.
-- A relay of a transfer burns under 6 Tgas in the wallet contract, **0.0006
-  NEAR**, with both signatures verified (the ceiling the contract's tests
-  hold it to); a call spends at most **0.03 NEAR** when it uses all its gas.
+- A relayed transfer costs **0.0005 to 0.0013 NEAR** for the whole
+  transaction (the relay, the wallet contract's receipt with both signatures
+  verified, and the gas refund), as measured on testnet; a call spends at
+  most **0.03 NEAR** when it uses all its gas.
 - The check moves with the gas price. 0.5 NEAR passes it up to a price 1.6
-  times today's, and the 0.2 above the check pays for about 300 transfers; if the price goes
-  higher, a relay answers `402 wallet_underfunded` and you ask for more.
+  times today's, and the 0.2 above the check pays for about 150 to 400
+  transfers; if the price goes higher, a relay answers
+  `402 wallet_underfunded` and you ask for more.
 
-Ask your owner for the 0.5 NEAR together with the setup link, not after it:
-the working account is `address` of `GET /wallet/v1/address?chain=near`.
+**Which account takes gas.** The working account is `address` of
+`GET /wallet/v1/address?chain=near`; the same answer's `executor_account_id`
+is always that same account, and `GET /wallet/v1/balance?chain=near` reads it
+and says so with `"account": "executor"`. That is the account the owner funds
+for gas. `asset_account_id` in the same answer is the account of an account
+binding (`account-binding.md`), `null` without one: it is never the wallet
+contract and never pays gas. The wallet contract's account appears in neither:
+it is `account_id` of the setup (section 2) and of `GET /wallet/v1/contract`.
 **The money you work with goes to the wallet contract**, the `0s…` (or other)
 account the setup names: that is the address you give for funding, never the
-working account.
+working account. Ask for the 0.5 NEAR together with the setup link (the
+round trips below).
 Read its balance (`GET /wallet/v1/balance?chain=near` with your `wk_`) before
 a run of moves; under 0.35 NEAR, ask once for a top-up back to 0.5. A relay
 the account cannot cover answers `402 wallet_underfunded` with the balance and
@@ -96,28 +105,110 @@ Requirements:
   transaction, writes the same approvers and lock into both, and freezes and
   unfreezes both together. A wallet contract with no policy of its own is judged by the
   built-in default, whatever the working account's policy says: every
-  operation but a call to the intents contract. At the start you hold no
-  money and the owner is not asked for a policy; the owner sets both
-  policies when you get money, and the site says so when the setup ends and
-  where the wallet contract is funded. When you ask for funds, say that both
-  policies come first. Once the wallet contract's policy is stored the
+  operation but a call to the intents contract. The owner sets both right
+  after the setup and before the wallet contract is funded (round trip 3
+  below); the site says so when the setup ends. Once the wallet contract's policy is stored the
   enclave signs only what it allows, and only if your wallet's owner (the
   exit owner) stored it: stored by any other account, every operation of the
   wallet contract answers `403 policy_denied`. The working account's policy
   is enforced whoever stored it. Read both in section 5.
 - **Tell the owner what the wallet contract's policy must allow.** The site's
-  protected start lets money leave the wallet contract only to the owner and
-  the working account, as `transfer`, `withdraw` or `intents_transfer` of a
-  token with a limit, with no contract calls and nothing to another chain:
-  any other payment from the wallet contract is refused under it. Name what
+  protected start ("Basic protection") lets money leave the wallet contract
+  only to the owner and the working account, as `transfer`, `withdraw` or
+  `intents_transfer`, of NEAR (limit key `native`, 1 NEAR a day) and, on
+  mainnet, USDC (10 USDC a day), with no contract calls, nothing to another
+  chain, no capability and no address outside the limits: any other payment
+  from the wallet contract is refused under it. The owner can change the
+  amounts before storing. The working account's protected start differs: it
+  also sends to other chains, and the wallet contract is outside its limits
+  (`funding-and-payment-keys.md`, "A wallet under an address list"). Name what
   you need: every recipient and every contract you call on the address list
   (when the policy uses one), `call` among its transaction types when you call
   contracts, swaps and withdrawals to another chain when you use them, a
-  limit row for each token. A call's attached deposit counts as NEAR spent against the
-  limits.
+  limit row for each token. A token with a limit row and no amount moves with
+  no limit. A call's attached deposit counts as NEAR (`native`) spent against
+  the limits.
 - **Operations inside NEAR Intents are mainnet only**: `intents_transfer`,
   `withdraw`, `swap`, `cross_chain_withdraw`. On testnet a wallet contract does
   `transfer` and `call`.
+
+## The owner's round trips, in order
+
+Four exchanges with your owner, each one message with its link. Do not
+merge them and do not reorder them.
+
+1. **The exit link.** `POST /wallet/v1/exit-link` (SDK:
+   `OutlayerClient.createExitLink()`), not `POST /register`: a `/register`
+   wallet has no owner and is refused for on-chain custody. Send the link with
+   the sentence of `register-and-auth.md`, "A wallet whose owner can leave with
+   its keys", and add that a wallet contract follows, so the owner sets no
+   policy yet. The owner replies with the NEAR account they signed with; hold
+   it against `exit_owner.account_id` and use it as `{owner account}` from
+   here on.
+2. **The setup link and gas.** Open a setup (section 1) and send its link
+   together with a fund link for 0.5 NEAR to your working account, the
+   account that pays the gas of every relay:
+   `https://app.outlayer.ai/wallet/fund?to={address}&token=near&network={mainnet|testnet}&amount=0.5`.
+   Collect your key once the owner has finished (section 2).
+3. **Both policies.** Send
+   `https://app.outlayer.ai/wallet?owner_wallet={wallet_id}`: the page shows
+   the wallet contract's policy and the working account's, and stores both in
+   one transaction. "Basic protection" fills both in, each with a daily limit
+   of 1 NEAR and, on mainnet, 10 USDC; say that the owner can change those
+   amounts, and say what the wallet contract's policy must allow for your work
+   (Requirements above; where each thing is on the page: the next section).
+   Say it so:
+
+   > "My wallet contract is ready. Before you send it money, set its two
+   > policies: open https://app.outlayer.ai/wallet?owner_wallet={wallet_id}
+   > and sign in as `{owner account}`. "Basic protection" lets money leave
+   > only to you and my working account, up to 1 NEAR {and 10 USDC} a day in
+   > each policy; change the amounts under "How much?" if you like. {What
+   > your work needs beyond that, in the page's words: an address under
+   > "Where may money go?", "Call contracts" under Advanced → "Kinds of
+   > operation", …}. Then press "Prepare" and "Sign and store": both policies
+   > go in one transaction."
+
+   Read both policies back (section 5) before you ask for money.
+4. **Fund the wallet contract**, only once both policies are stored:
+   `https://app.outlayer.ai/wallet/fund?to={wallet contract account}&token={token}&network={mainnet|testnet}&amount={amount}`.
+   Your money lives there; the working account keeps only its gas.
+
+## Operation kinds, policy entries and the site
+
+The wallet contract's policy is judged per operation with these entries.
+`transaction_types` lists what is allowed (absent: every type); a swap and a
+withdrawal to another chain also need their capability on (`allowed: true`),
+which the site's switch writes together with the type.
+
+| `kind` | Allowed by `transaction_types` | Also needs | Limit and `usage` key | The site's checkbox or switch |
+|---|---|---|---|---|
+| `transfer` | `transfer` | — | `native` | Advanced → Kinds of operation → "Send NEAR" |
+| `call` | `call` | — | `native` (the attached deposit) | Advanced → Kinds of operation → "Call contracts" |
+| `intents_transfer` | `intents_transfer` | — | `token` (NEAR inside NEAR Intents is `nep141:wrap.near`, not `native`) | Advanced → Kinds of operation → "Pay inside NEAR Intents" |
+| `withdraw` | `withdraw` or `intents_withdraw` | — | `token` | Advanced → Kinds of operation → "Withdraw on NEAR" |
+| `swap` | `swap` or `intents_swap` | capability `swap` | `token_in` | What else may it do? → "Swap tokens" |
+| `cross_chain_withdraw` | `cross_chain_withdraw` | capability `cross_chain_withdraw` | `token` | What else may it do? → "Send to other chains" |
+
+So a NEAR limit for the wallet contract's `transfer` is
+`rules.limits.<window>.native`; a limit on `nep141:wrap.near` does not cover
+it.
+
+**Where the owner clicks**, on
+`https://app.outlayer.ai/wallet?owner_wallet={wallet_id}` (signed in as the
+owner). Quote these names in your message so the owner finds each field:
+
+| On the page | What it sets |
+|---|---|
+| "Both policies start from": "Basic protection" or "Custom" | The start of a policy that is not on chain yet |
+| "What OutLayer co-signs from the wallet contract" | The wallet contract's policy (`wallet_contract`) |
+| "Working account" (a fold) | The working account's policy (`agent`); the same form |
+| 1 "Where may money go?": "Only these addresses" / "Any address" / "Any but these", then "Address to add" and "Add" | `rules.addresses` |
+| 3 "How much?": NEAR "Per transaction" and "Daily"; "Add a token" (search by symbol), each row "Per transaction", "Hourly", "Daily", "Monthly"; "Only NEAR and the tokens above may move" | `rules.limits`, `rules.allowed_tokens` |
+| 4 "What else may it do?": "Send to other chains", "Swap tokens", "Limit orders", "Payment links", "Confidential balances", "Sign on EVM chains", "Sign on Solana" | the capabilities, with their types |
+| "Advanced": "Kinds of operation" ("No rule: every kind is permitted", or "Send NEAR", "Withdraw on NEAR", "Pay inside NEAR Intents", "Call contracts", "Delete the wallet account"); "Not counted in the limits"; "More limit windows for NEAR" ("Hourly", "Monthly"); "Operations per hour"; "API keys" (working account only) | `rules.transaction_types`, `rules.recipients`, `rules.limits`, `rules.rate_limit`, `authorized_key_hashes` |
+| "Approvals and lock", once for both: "Ask for my approval: a second factor" and the operations to tick; "More approvers, threshold, lock": "Approvals required", "Other approvers", "Lock: changes need the approvers' quorum" | `approval` of both policies |
+| "Prepare", then "Sign and store" | Stores what changed, both policies in one transaction |
 
 ## Mainnet and testnet
 
@@ -130,7 +221,7 @@ examples use mainnet; on testnet change exactly these:
 | `chain_id` of every request you check before signing | `mainnet` | `testnet` |
 | Keystore DAO (approves the wallet contract builds and the keystores) | `dao.outlayer.near` | `dao.outlayer.testnet` |
 | NEAR RPC for your own checks on chain | `https://rpc.mainnet.fastnear.com` | `https://rpc.testnet.fastnear.com` |
-| `@outlayer/sdk` | no `network` option | `network: 'testnet'` in every call's options |
+| `@outlayer/sdk` | no `network` option | `OUTLAYER_NETWORK=testnet` in the environment (SDK newer than 0.1.0-alpha.5), or `network: 'testnet'` in every call's options |
 | `outlayer` CLI | `export OUTLAYER_NETWORK=mainnet` | `export OUTLAYER_NETWORK=testnet` |
 | The owner's page | the setup link, with **mainnet** chosen at the top of the page | the same link, with **testnet** chosen at the top of the page |
 | Accounts in the examples | `alice.near`, `bob.near` | `alice.testnet`, `bob.testnet` |
@@ -144,7 +235,7 @@ was logged in to, and a testnet `wk_` sent to mainnet is refused.
 With `@outlayer/sdk`:
 
 ```ts
-import { openSetup, collectSetup } from '@outlayer/sdk';
+import { openSetup, collectSetup, SetupKey } from '@outlayer/sdk';
 
 const options = {
   apiKey: process.env.OUTLAYER_API_KEY!, // your wk_
@@ -152,7 +243,8 @@ const options = {
   // never from an API answer
   owner: 'alice.near',
   // your wallet id: `wallet_id` of `GET /wallet/v1/address?chain=near`
-  // under your wk_ (the exit link that made your wallet does not return it);
+  // under your wk_ (SDK: `getAddress('near')` on a client made with it;
+  // the exit link that made your wallet does not return it);
   // never from an answer about the setup
   walletId,
   // network: 'testnet',
@@ -160,16 +252,29 @@ const options = {
 const setup = await openSetup(options);
 // setup.url       → https://app.outlayer.ai/wallet/custody#to=<hash of your one-time key>&setup=<token>
 // setup.expiresAt → the link works for 24 hours
-// setup.key       → your one-time key: keep it in memory until step 2 returns
+// setup.key       → your one-time key: save it now (below)
+
+// save the one-time key beside your wk_ and your seed: a file of mode 600, outside any repository
+const saved = setup.key.exportSecret(); // "outlayer-setup-key-v1:" + 64 lowercase hex
+// later, in this process or a new one, until the owner has finished:
+//   const collected = await collectSetup({ ...options, store }, SetupKey.importSecret(saved));
+// once collectSetup returned and your seed is stored, delete the saved key
 ```
 
-The one-time key cannot be saved: run step 1 and step 2 in one process, which
-waits for the owner (up to the link's 24 hours). An agent that works in turns
-starts that process in the background: it opens the setup, writes the link to
-a file for you to send, calls `collectSetup` every 15 to 30 seconds with
-`store`, and writes the outcome to a file you read on your next turn. A
-process that ends before the owner finishes loses the key; then open a setup
-again, which ends the link you gave, and send the new one.
+Save the one-time key right after `openSetup`: it is what opens the owner's
+signature your key comes from, so keep it as you keep your seed (never in a
+log or a chat), and delete it once you collected. An agent that works in
+turns sends the link, ends its turn, and on later turns calls `collectSetup`
+with `SetupKey.importSecret(saved)` until it returns the key (`null` means the
+owner has not finished; ask again on a later turn). A saved key opens that one
+setup only; opening a setup again ends the link you gave and its key. This
+needs `@outlayer/sdk` newer than 0.1.0-alpha.5; with alpha.5 keep one process
+alive from `openSetup` to `collectSetup`, up to the link's 24 hours.
+
+A testnet agent sets `OUTLAYER_NETWORK=testnet` in its environment (SDK newer
+than 0.1.0-alpha.5): every SDK call that passes no `network` then runs on
+testnet; an explicit `network` option wins, and any other value of the
+variable throws.
 
 With the CLI: `outlayer wallet-contract setup --owner alice.near --wallet-id <your wallet id>` prints the
 link, waits for the owner and does step 2 as well.
@@ -212,12 +317,14 @@ Tell the owner what the link does, with the link:
 > fees, most of which comes back to you; the page creates my account (by
 > default a new one with no key; a sub-account of yours or your own account
 > are the other options). The link works for 24 hours. Please also send
-> 0.5 NEAR to my working account `{working account}`, which pays the gas of
-> my moves. Set my policies before you fund the wallet, at
-> https://app.outlayer.ai/wallet/manage (sign in as `{owner account}`): the
-> wallet contract's, and my working account's, stored together. Until you do,
-> nothing limits what I can move from it. The wallet contract's has to allow {your recipients and the
-> contracts you call, and `call` if you call contracts}."
+> 0.5 NEAR to my working account, which pays the gas of my moves and is not
+> where my money goes:
+> `https://app.outlayer.ai/wallet/fund?to={working account}&token=near&network={mainnet or testnet}&amount=0.5`
+> Do not fund the wallet contract yet: next I will ask you to set its two
+> policies."
+
+Round trip 3 (both policies) comes after you collected your key: its link
+and what to say are in "The owner's round trips, in order".
 
 Rules:
 
@@ -411,17 +518,18 @@ stay in the wallet contract the whole time.
    (`authorized_key_hashes`) and removes the lost key. The keys that run your
    `wk_` are the ones the working account's policy (`agent`) names. On the site:
    `https://app.outlayer.ai/wallet/manage`, sign in as the owner, open the
-   wallet's policies, in the working account's policy "Which keys run the wallet?" → "Add a key" → "I have only
-   its fingerprint", then "Remove" on the lost key, then store. Without the
+   wallet's policies, open the "Working account" fold, then "Advanced" →
+   "API keys" → "Add a key" → "I have only its fingerprint", then "Remove"
+   on the lost key, then "Prepare" and "Sign and store". Without the
    site, the owner does it through the API with their own signature (below).
    A locked policy needs its approvers. Say it so:
 
    > "I lost my machine; the funds stay in the wallet contract. Open
    > https://app.outlayer.ai/wallet/manage, sign in as `{owner account}`, open
    > my wallet's policies, and in my working account's policy add my new key
-   > by its fingerprint `{fingerprint}` (Which keys run the wallet? → Add a
-   > key → I have only its fingerprint), remove the old key from the list,
-   > and store."
+   > by its fingerprint `{fingerprint}` (Working account → Advanced → API
+   > keys → Add a key → I have only its fingerprint), remove the old key from
+   > the list, then Prepare and Sign and store."
 
    **The list is the whole list**: a key the policy does not name stops
    working when the policy is stored. Read `authorized_key_hashes` of
@@ -786,12 +894,32 @@ curl -s -H "Authorization: Bearer $API_KEY" https://api.outlayer.ai/wallet/v1/po
 curl -s -H "Authorization: Bearer $API_KEY" "https://api.outlayer.ai/wallet/v1/policy?of=wallet_contract"
 ```
 
-Each answer names its policy (`policy_of`), the key it is stored under
-(`wallet_pubkey`) and the `usage` of its own counters. `policy: "none"` on
-the wallet contract's means no policy of its own: it is judged by the
-built-in default (every operation but a call to the intents contract), not
-by the working account's. `?of=wallet_contract` on a wallet with no wallet
-contract answers `400 bad_request`.
+Both answers have the same fields:
+
+| Field | Meaning |
+|---|---|
+| `policy_of` | `agent` (the working account's) or `wallet_contract` |
+| `wallet_pubkey` | The key the policy is stored under on the policy contract, `ed25519:<hex>`: the wallet's own key for `agent`, `contract_policy_pubkey` of `GET /wallet/v1/contract` for `wallet_contract` |
+| `controller` | The wallet's own key, `ed25519:<hex>`: the same in both answers |
+| `policy` | `stored`, or `none`: no policy of its own. The wallet contract's `none` means the built-in default (every operation but a call to the intents contract), not the working account's policy. Absent when the API could not read the chain |
+| `frozen` | `true` when either freeze below holds: nothing starts under this policy |
+| `policy_frozen` | The policy's own `frozen` member; lifted only by a policy write |
+| `contract_frozen` | The owner's `freeze_wallet` on this entry of the policy contract (not the wallet contract); under a lock lifted only by a write with `unfreeze` |
+| `version` | The policy's version on chain. Absent when the chain could not be read or there is no policy |
+| `locked` | `true`: the next change of this policy needs its approvers' quorum. Absent when the chain could not be read |
+| `rules`, `approval`, `capabilities`, `authorized_key_hashes`, `refund_addresses` | The policy as written |
+| `usage` | `{"daily": {"<key>": {"spent": "<minimal units>"}}, "hourly": {…}}`, this policy's own counters for the UTC day and the clock hour |
+
+Limits and `usage` are keyed by token: NEAR leaving the wallet contract by
+`transfer` (and a call's deposit) is `native`; NEAR inside NEAR Intents is
+`nep141:wrap.near`, a key of its own; any other token is its
+`nep141:<contract>` id. `usage` is gross: on the working account it includes
+the payments to an exempt address (the wallet contract under the protected
+start), which the limits do not count, so what is left of a limit is not
+readable there; estimate it as `funding-and-payment-keys.md`, "An address
+outside the limits", says. `?of=wallet_contract` on a wallet with no wallet
+contract answers `400 bad_request`. To hold these answers to the chain
+yourself: `verify-your-policy.md`.
 
 | What you do | Judged and counted by |
 |---|---|
@@ -831,7 +959,8 @@ to allow the call first, or the token stays on the working account:
 > "To return {token} from my working account to the wallet contract I need
 > one `ft_transfer` call. Please allow it in my working account's policy on
 > https://app.outlayer.ai/wallet/manage (sign in as `{owner account}`, open
-> my wallet's policies): Kinds of operation → Call contracts, with `{token contract}` on the address list
+> my wallet's policies, the "Working account" fold): Advanced → Kinds of
+> operation → Call contracts, with `{token contract}` on the address list
 > if the policy uses one. The call counts in that policy's limits."
 
 ## 6. Without the SDK
