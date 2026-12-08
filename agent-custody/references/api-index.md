@@ -135,6 +135,7 @@
 | Sign EVM typed data / message / raw tx | POST | `/wallet/v1/evm/sign-typed-data` · `/evm/sign-message` · `/evm/sign-transaction` | - (off-chain; you broadcast) |
 | Sign Solana message / transaction | POST | `/wallet/v1/solana/sign-message` · `/solana/sign-transaction` | - (off-chain; you broadcast) |
 | Audit log | GET | `/wallet/v1/audit?limit=50` | - |
+| Read your policy and its usage | GET | `/wallet/v1/policy`; with a wallet contract, its own policy is `?of=wallet_contract` (`on-chain-custody.md`, section 5) | - |
 | Place a limit order | POST | `/wallet/v1/limit-orders` | gasless |
 | List limit orders | GET | `/wallet/v1/limit-orders?open={bool}&limit={1..100}&offset={n}` | - |
 | Read a limit order | GET | `/wallet/v1/limit-orders/{order_id}` | - |
@@ -163,7 +164,7 @@ Base URL: `https://api.outlayer.ai`
 | `session_required` | The route for the owner's dashboard (`pending_approvals_by_pubkey`) was called without an owner's session. One approval by its id (`approval/{id}`) needs none. Not an agent's route: use `GET /wallet/v1/pending_approvals` with your `wk_` key |
 | `not_wallet_owner` | The signed-in owner asked about a wallet whose policy another account owns |
 | `policy_denied` | Operation blocked by policy rules |
-| `wallet_frozen` | Wallet frozen: by its owner, or by its policy |
+| `wallet_frozen` | Wallet frozen: by its owner, or by its policy (for a wallet contract's operation, the wallet contract's policy) |
 | `insufficient_balance` | Not enough funds |
 | `storage_not_registered` | HTTP 400: `/intents/withdraw` of a NEP-141 to an account with no storage on the token contract. Register the receiver with `{"token":"<contract>","account_id":"<receiver>"}` (without `account_id` it registers your own wallet) and retry, or withdraw to a registered `to`: `POST /wallet/v1/intents/storage-deposit` pays from your intents wNEAR, `POST /wallet/v1/storage-deposit` pays in NEAR from the wallet's own account. Nothing moved |
 | `recipient_not_found` | HTTP 400: `/intents/withdraw` of native NEAR to a named account that does not exist — `native_withdraw` would burn the wNEAR. Nothing moved |

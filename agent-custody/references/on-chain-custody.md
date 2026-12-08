@@ -5,7 +5,7 @@
 With on-chain custody your main balance lies in a **wallet contract**: a NEAR
 account that executes a request only under two ML-DSA-65 signatures, yours
 and one from OutLayer's enclave. The enclave signs only what your owner's
-policy allows. You hold an ML-DSA-65 key of your own for your signature: a
+policy for the wallet contract allows. You hold an ML-DSA-65 key of your own for your signature: a
 32-byte seed you keep outside OutLayer.
 
 Every move out of your wallet contract needs a post-quantum (ML-DSA-65)
@@ -60,7 +60,7 @@ the cost.
 | | OutLayer wallet (working account) | Wallet contract |
 |---|---|---|
 | You authenticate with | `Authorization: Bearer wk_…` | an ML-DSA-65 signature of your own key on each request |
-| Who signs a move | the enclave, within the policy | you and the enclave; the contract checks both |
+| Who signs a move | the enclave, within the working account's policy (`agent`) | you and the enclave, within the wallet contract's policy (`wallet_contract`); the contract checks both |
 | Cost of a move | the operation's own | one NEAR transaction per move; your working account pays its gas |
 | Operations | everything in this skill | `transfer`, `call`, `intents_transfer`, `withdraw`, `swap`, `cross_chain_withdraw` |
 
@@ -87,21 +87,34 @@ Requirements:
   account name comes from your operator or your configuration, never from an
   API answer**: every check of section 2 is held to that name, and a name the
   API supplied would hold them to an account of the API's choosing.
-- **The owner stores a policy.** With no policy you can already do everything
-  a wallet contract does, as with your working account; tell the owner to set
-  the policy before they fund the wallet. Once a policy is stored the enclave
-  signs only what it allows, and only under a policy the owner account stored:
-  one stored by another account answers `403 policy_denied`. One policy holds
-  for the whole wallet: it is stored under the working account's key and
-  governs the wallet contract and the working account alike, with one set of
-  counters.
-- **Tell the owner what the policy must allow.** The site's protected start
-  lets money leave only to the owner and the working account, with no
-  contract calls: your first payment from the wallet contract is refused
-  under it. Name what you need: every recipient and every contract you call
-  on the address list (when the policy uses one), `call` among its
-  transaction types when you call contracts. A call's attached deposit counts
-  as NEAR spent against the limits.
+- **The owner stores two policies.** The wallet contract's policy
+  (`wallet_contract`) judges every operation of this file: what the enclave
+  co-signs from the wallet contract. The working account's policy (`agent`)
+  judges what you do with your `wk_`. Each has its own limits, counters,
+  approvers, lock and freeze, and nothing links the two: freezing or locking
+  one leaves the other as it was. The owner's page stores both in one
+  transaction, writes the same approvers and lock into both, and freezes and
+  unfreezes both together. A wallet contract with no policy of its own is judged by the
+  built-in default, whatever the working account's policy says: every
+  operation but a call to the intents contract. At the start you hold no
+  money and the owner is not asked for a policy; the owner sets both
+  policies when you get money, and the site says so when the setup ends and
+  where the wallet contract is funded. When you ask for funds, say that both
+  policies come first. Once the wallet contract's policy is stored the
+  enclave signs only what it allows, and only if your wallet's owner (the
+  exit owner) stored it: stored by any other account, every operation of the
+  wallet contract answers `403 policy_denied`. The working account's policy
+  is enforced whoever stored it. Read both in section 5.
+- **Tell the owner what the wallet contract's policy must allow.** The site's
+  protected start lets money leave the wallet contract only to the owner and
+  the working account, as `transfer`, `withdraw` or `intents_transfer` of a
+  token with a limit, with no contract calls and nothing to another chain:
+  any other payment from the wallet contract is refused under it. Name what
+  you need: every recipient and every contract you call on the address list
+  (when the policy uses one), `call` among its transaction types when you call
+  contracts, swaps and withdrawals to another chain when you use them, a
+  limit row for each token. A call's attached deposit counts as NEAR spent against the
+  limits.
 - **Operations inside NEAR Intents are mainnet only**: `intents_transfer`,
   `withdraw`, `swap`, `cross_chain_withdraw`. On testnet a wallet contract does
   `transfer` and `call`.
@@ -200,9 +213,10 @@ Tell the owner what the link does, with the link:
 > default a new one with no key; a sub-account of yours or your own account
 > are the other options). The link works for 24 hours. Please also send
 > 0.5 NEAR to my working account `{working account}`, which pays the gas of
-> my moves. Set my policy before you fund the wallet, at
-> https://app.outlayer.ai/wallet/manage (sign in as `{owner account}`): until
-> you do, nothing limits what I can move from it. It has to allow {your recipients and the
+> my moves. Set my policies before you fund the wallet, at
+> https://app.outlayer.ai/wallet/manage (sign in as `{owner account}`): the
+> wallet contract's, and my working account's, stored together. Until you do,
+> nothing limits what I can move from it. The wallet contract's has to allow {your recipients and the
 > contracts you call, and `call` if you call contracts}."
 
 Rules:
@@ -367,12 +381,22 @@ beside your seed: you verify the enclave's half of every request against it.
   no key of theirs makes it (or the contract on record is not theirs), the
   page offers a new wallet contract for the key they have; the funds in the
   old contract do not follow, so say that before they choose it.
-- If your key may have leaked, tell the owner at once. The owner freezes the
-  wallet, sets up another agent on another account and moves the assets
-  there. Under a locked policy the owner cannot lift that freeze alone: the
-  approvers' quorum lifts it with a policy write that carries `unfreeze`,
-  and the assets move after that. The key of one wallet is always the same
-  key.
+- If your key may have leaked, tell the owner at once:
+
+  > "My key may have leaked. Freeze both of my policies on
+  > https://app.outlayer.ai/wallet/manage (sign in as `{owner account}`) —
+  > the wallet contract's freeze is the one that stops moves with my key."
+
+  Each policy has its own freeze: `freeze_wallet` freezes the entry it names,
+  and freezing the working account's policy alone leaves the wallet
+  contract's running. The site's freeze freezes both in one transaction; an
+  owner acting outside the site sends one `freeze_wallet` action per key, the
+  working account's and `contract_policy_pubkey`, in one transaction. The
+  owner then sets up another agent on another account and moves the assets
+  there. Under a lock the owner cannot lift a freeze alone: each policy's
+  approvers lift its own freeze with a policy write that carries `unfreeze`
+  and that policy's `policy_of`, and the assets move after that. The key of
+  one wallet is always the same key.
 
 ### On a new machine, without the old files
 
@@ -384,18 +408,20 @@ stay in the wallet contract the whole time.
    Until a policy names it, the key answers `401 invalid_api_key` ("Invalid or
    revoked API key"): that is the expected answer while you wait.
 2. The owner stores the policy with your fingerprint as the wallet's key
-   (`authorized_key_hashes`) and removes the lost key. On the site:
+   (`authorized_key_hashes`) and removes the lost key. The keys that run your
+   `wk_` are the ones the working account's policy (`agent`) names. On the site:
    `https://app.outlayer.ai/wallet/manage`, sign in as the owner, open the
-   wallet's policy, "Which keys run the wallet?" → "Add a key" → "I have only
+   wallet's policies, in the working account's policy "Which keys run the wallet?" → "Add a key" → "I have only
    its fingerprint", then "Remove" on the lost key, then store. Without the
    site, the owner does it through the API with their own signature (below).
    A locked policy needs its approvers. Say it so:
 
    > "I lost my machine; the funds stay in the wallet contract. Open
    > https://app.outlayer.ai/wallet/manage, sign in as `{owner account}`, open
-   > my wallet's policy, add my new key by its fingerprint `{fingerprint}`
-   > (Which keys run the wallet? → Add a key → I have only its fingerprint),
-   > remove the old key from the list, and store the policy."
+   > my wallet's policies, and in my working account's policy add my new key
+   > by its fingerprint `{fingerprint}` (Which keys run the wallet? → Add a
+   > key → I have only its fingerprint), remove the old key from the list,
+   > and store."
 
    **The list is the whole list**: a key the policy does not name stops
    working when the policy is stored. Read `authorized_key_hashes` of
@@ -427,7 +453,9 @@ stay in the wallet contract the whole time.
 The owner runs this on their own machine, with their own full-access key.
 **Never ask for the owner's key or token, and never run this yourself**: the
 owner's key is what stores the policy you are held to. You write the commands;
-the owner runs them.
+the owner runs them. They rewrite the working account's policy (`agent`, the
+default of `policy_of`), stored under the working account's key, and leave the
+wallet contract's as it is.
 
 The owner's credential is `Bearer near:<token>`: base64url of
 `{"account_id","seed","pubkey","timestamp","signature","master":"owner"}`, the
@@ -531,10 +559,17 @@ file follow it.
 
 ### A freeze under a lock (the owner's)
 
-`freeze_wallet` on the policy contract is the owner's instant brake. While the
-policy is locked, `unfreeze_wallet` is refused: the freeze is lifted by a policy
-change filed with `"unfreeze": true` on `POST /wallet/v1/sign-policy`. The
-approvers vote on it with the rest of the change, and the lock stays. Once their
+`freeze_wallet` on the policy contract is the owner's instant brake. It
+freezes the one entry it names: the working account's policy (the wallet's
+own key) or the wallet contract's (`contract_policy_pubkey`); freezing one
+leaves the other running, and each is locked or unlocked on its own. The
+wallet contract's freeze is the one that stops moves made with your key. The
+site's freeze freezes both in one transaction; outside the site, the owner
+sends one `freeze_wallet` action per key in one transaction. While a policy is
+locked, `unfreeze_wallet` on its entry is refused: its freeze is lifted by a
+policy change filed with `"unfreeze": true` and that policy's `policy_of` on
+`POST /wallet/v1/sign-policy`. That policy's approvers vote on it with the
+rest of the change, and the lock stays. Once their
 quorum is met, `GET /wallet/v1/requests/{request_id}` carries the signed write
 with `unfreeze`; the owner sends `store_wallet_policy` with every field of it,
 within a day of the approval's end: the signature carries `valid_until`, and the
@@ -610,7 +645,7 @@ This set is exhaustive.
 
 | `status` | Meaning | Do |
 |---|---|---|
-| `pending_approval` | The policy asks for approvers; `approval_id` names the vote | Tell the owner what waits and why, with `https://app.outlayer.ai/wallet/approvals/{approval_id}`. **An approval starts nothing**: after they voted, ask again under the same id with the same operation |
+| `pending_approval` | The wallet contract's policy asks for its approvers; `approval_id` names the vote, bound to that policy's key | Tell the owner what waits and why, with `https://app.outlayer.ai/wallet/approvals/{approval_id}`. **An approval starts nothing**: after they voted, ask again under the same id with the same operation |
 | `awaiting_signature` | Prepared: `message` is the wallet contract's request and `tee_half` the enclave's half over it, `{"public_key", "signature"}` in base64. Usage is counted | Check that `message` is your operation (below), sign your half, relay. `run` does it |
 | `relayed` | The transaction `tx_hash` was sent; its outcome is not recorded | Read the operation with `get(id)`; the read settles it |
 | `success` | The request executed on chain. For `swap` and `cross_chain_withdraw` it says the input reached 1Click; read again for `route_status` | Done |
@@ -635,7 +670,7 @@ This set is exhaustive.
   new id until the request's ten minutes have passed: an API that kept your
   half back could send both.
 - **After a restart, read what is under way**: `GET /wallet/contract/v1/operations` (signed like the rest, empty body; SDK: `contract.list()`) lists your operations that are not over. Continue each by its status. The SDK keeps what it signed under each id in memory only, and `relay(state, op)` needs the operation you asked for: keep each id, its operation and the hash of the request you signed on disk yourself, and never sign a second request under an id after a restart.
-- The owner's webhook, when the policy names one, receives `operation_updated` on each change of status.
+- The owner's webhook, when the wallet contract's policy names one, receives `operation_updated` on each change of status.
 
 ### Why you sign last, and what you check
 
@@ -727,9 +762,9 @@ payment key. Asking the wallet contract for one of these answers
 
 | You need | Do |
 |---|---|
-| Funds on the working account | An operation of the wallet contract to your wallet's own NEAR `address`: `transfer` for NEAR, `intents_transfer` for a token inside NEAR Intents, `withdraw` for a token on NEAR itself |
+| Funds on the working account | An operation of the wallet contract to your wallet's own NEAR `address`: `transfer` for NEAR, `intents_transfer` for a token inside NEAR Intents, `withdraw` for a token on NEAR itself. A token you will return: take it with `intents_transfer` ("Moves between the two", below) |
 | A payment key | Its purchase pays from the working account's own NEAR or its USDC on NEAR, not inside NEAR Intents: move exactly the price with `transfer` or `withdraw`, then buy the key (`funding-and-payment-keys.md`, section 5) |
-| To return funds | An ordinary operation of the working account to the wallet contract's account: `POST /wallet/v1/transfer` for NEAR, `POST /wallet/v1/intents/transfer` for a token |
+| To return funds | An ordinary operation of the working account to the wallet contract's account: `POST /wallet/v1/transfer` for NEAR, `POST /wallet/v1/intents/transfer` for a token inside NEAR Intents, `POST /wallet/v1/call` with `ft_transfer` for a token on the working account's NEAR account (a call: counted, and only where the working account's policy allows calls; without that the token stays on the working account) |
 | Gas | Keep 0.5 NEAR on the working account: it pays for every relay. Under 0.35 NEAR, ask the owner for a top-up back to 0.5 (`funding-and-payment-keys.md`) |
 
 **The wallet contract is your cold wallet, the working account your hot one.**
@@ -737,26 +772,67 @@ Take out only what a piece of work needs. When the work is done, or a position
 closes, send everything back to the wallet contract: what is left, what the
 work earned, what you withdrew from a venue. Between pieces of work the
 working account holds only its gas reserve. What lies on the working account
-is under the enclave's key within the policy, as for any OutLayer wallet; what
-lies in the wallet contract is under two signatures.
+is under the enclave's key within the working account's policy, as for any
+OutLayer wallet; what lies in the wallet contract is under two signatures and
+the wallet contract's policy.
 
-**Limits are one set.** The policy's limits count your working account and
-your wallet contract together. Usage is counted when a request is prepared
-(`awaiting_signature`) and is not given back: not when you never relay it, and
-not when it fails on chain. Ask only for what you will execute.
+**Two policies, two sets of limits.** Read both before you plan, with your
+`wk_`:
 
-**Moves between the two.** The site writes two entries of `rules.recipients`
-for a wallet with a contract (`funding-and-payment-keys.md`, "An address with
-terms of its own"):
+```bash
+# The working account's policy (agent): what you do with your wk_
+curl -s -H "Authorization: Bearer $API_KEY" https://api.outlayer.ai/wallet/v1/policy
+# The wallet contract's policy: what the enclave co-signs from the wallet contract
+curl -s -H "Authorization: Bearer $API_KEY" "https://api.outlayer.ai/wallet/v1/policy?of=wallet_contract"
+```
 
-| Move | Under the site's policy |
+Each answer names its policy (`policy_of`), the key it is stored under
+(`wallet_pubkey`) and the `usage` of its own counters. `policy: "none"` on
+the wallet contract's means no policy of its own: it is judged by the
+built-in default (every operation but a call to the intents contract), not
+by the working account's. `?of=wallet_contract` on a wallet with no wallet
+contract answers `400 bad_request`.
+
+| What you do | Judged and counted by |
 |---|---|
-| Working account → wallet contract | `exempt`: never limited, never asks. Return funds at any time |
-| Wallet contract → working account | `exempt` with the owner's daily amount per token: within it, not counted in the limits; past it `pending_approval` (or refused, if the owner chose so). Without an amount, it counts in the limits like any payment |
+| An operation of this file (`POST /wallet/contract/v1/operations`), a move to the working account included | the wallet contract's policy |
+| Anything with your `wk_` on the working account, a return to the wallet contract included | the working account's policy |
 
-Read the entries before you take funds out: take what the piece of work needs
-within the day's amount, and ask the owner for more in one message if it does
-not fit.
+A vote is bound to the key of the policy it is about: approvers of one policy
+release nothing under the other. Usage is counted when a request is prepared
+(`awaiting_signature`) and is not given back: not when you never relay it, and
+not when it fails on chain. Ask only for what you will execute. You never
+store a policy: the owner does.
+
+**Moves between the two.** Take out of the wallet contract only what a piece
+of work needs: the wallet contract's limits are how much may leave it in a
+period, and what you take out is gone from that period's allowance. Return
+the rest. The site's protected start of the working account's policy marks
+the wallet contract exempt in `rules.recipients` (`funding-and-payment-keys.md`,
+"An address outside the limits"); read that policy to see whether it is there:
+
+| Move | Under the site's protected starts |
+|---|---|
+| Wallet contract → working account | counted in the wallet contract's limits like any payment from it |
+| Working account → wallet contract | `transfer` of NEAR or `intents_transfer` of a token: outside the working account's limits, its hourly count and its approvals, whatever was spent that day. Still held to the token list: NEAR and the tokens with a limit row; a token without one cannot be returned until the owner adds a row. A token on the working account's NEAR account goes back only as an `ft_transfer` call (below) |
+
+**How a token goes out decides how it comes back.** Plan the return before
+you take a token out:
+
+| Taken out of the wallet contract with | Lands | Goes back with | Under the working account's policy |
+|---|---|---|---|
+| `intents_transfer` to your working account | its balance inside NEAR Intents | `POST /wallet/v1/intents/transfer` to the wallet contract | outside the limits, where the wallet contract is exempt (the protected start marks it so) |
+| `withdraw` to your working account | its NEAR account, on the token's contract | only `POST /wallet/v1/call` with `ft_transfer` on the token's contract | counted in the limits, waits for the approvers where the policy has them (a call never runs on `auto_up_to`), and is refused unless the policy allows calls: the call's receiver is the token's contract, not the wallet contract, so the exemption does not apply. The protected start allows no calls |
+
+Prefer `intents_transfer` for a token you will return. Take a token out with
+`withdraw` only when the work needs it on the NEAR account; then ask the owner
+to allow the call first, or the token stays on the working account:
+
+> "To return {token} from my working account to the wallet contract I need
+> one `ft_transfer` call. Please allow it in my working account's policy on
+> https://app.outlayer.ai/wallet/manage (sign in as `{owner account}`, open
+> my wallet's policies): Kinds of operation → Call contracts, with `{token contract}` on the address list
+> if the policy uses one. The call counts in that policy's limits."
 
 ## 6. Without the SDK
 
@@ -792,13 +868,13 @@ sent. Read the operation with `get`.
 | 400 | `below_min_amount_out` | later, or with a lower `min_out` | The quote guarantees less than `min_out`; the body carries `min_amount_out` and `quoted_min_amount_out`. Nothing was counted |
 | 400 | `upstream_rejected`, `no_liquidity`, `unsupported_token`, `unsupported_chain` | no | What 1Click answered to the quote. Change the route |
 | 401 | `invalid_signature` | after fixing | The request is not signed by the key whose hash is in your wallet contract's pair, the timestamp is outside 120 s, or the account is no wallet's wallet contract. On `relay`: `agent_half` is not your key's signature over this operation's request. Check the clock, the account, the signed bytes |
-| 403 | `policy_denied` | no | The policy refuses it, or the wallet's policy was stored by an account that is not its owner; `message` says why. Tell the owner; do not split the operation or send it another way |
-| 403 | `wallet_frozen` | no | The wallet is frozen: by the owner, or by its policy. Under a lock either freeze is lifted only with the approvers' quorum. Tell the owner |
+| 403 | `policy_denied` | no | The wallet contract's policy refuses it, or that policy was stored by an account that is not its owner; `message` says why. Tell the owner; do not split the operation or send it another way |
+| 403 | `wallet_frozen` | no | The wallet contract's policy is frozen: by the owner, or by the policy itself. Under a lock either freeze is lifted only with that policy's approvers' quorum (a policy write with `unfreeze` and `policy_of: wallet_contract`). A freeze of the working account's policy alone does not stop this route. Tell the owner |
 | 403 | `wallet_contract_refused` | no | The enclave does not serve the account as your wallet contract: its build is not an approved one, it has an extension, signatures are switched off, or its pair is not this wallet's; `message` says which. Tell the owner |
 | 404 | `request_not_found` | no | No operation under this id (`GET`, `relay`), or no setup was opened (`GET /wallet/v1/contract/setup`) |
 | 409 | `conflict` (setup) | no | `GET /wallet/v1/contract/setup`: the sealed key waited 24 hours and was not collected. Open a new setup and give the owner the new link |
 | 409 | `conflict` | yes | The nonce was taken: sign again with a new nonce. Or the `id` was used for another content: take a new id |
-| 409 | `wallet_busy` | yes, later | Another operation is using this wallet; one runs at a time |
+| 409 | `wallet_busy` | yes, later | Another operation is using this wallet, one of the working account included: one runs at a time, across both policies |
 | 409 | `conflict` (votes) | later | 20 operations already wait for the approvers. When a vote has ended, ask for that operation again or list your operations: that closes it and frees its place |
 | 402 | `wallet_underfunded` | after funding | `relay`: the working account cannot pay the relaying transaction. The operation still waits for your half, and the refused send counts as one of its three: fund the account first, then relay again |
 | 422 | `tx_rejected_by_node` | yes | `relay`: the node did not take the transaction. Relay again |

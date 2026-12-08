@@ -44,11 +44,18 @@ with no owner has no one to sign in: its link carries your key,
 `https://app.outlayer.ai/wallet?key={api_key}` — send it to the user alone,
 directly, never in a shared chat or a log.
 
+**With a wallet contract you have two policies**, each stored by the owner:
+the wallet contract's (`GET /wallet/v1/policy?of=wallet_contract`), which
+judges what leaves the wallet contract, and your working account's
+(`GET /wallet/v1/policy`), which judges everything in this file. The same
+owner link opens both. Which judges what, and how money moves between them:
+`on-chain-custody.md`, section 5.
+
 ### A wallet under an address list
 
 An owner who created the wallet for you usually starts it protected: money
-leaves only to the addresses the policy lists (at first the owner's own account
-and the wallet's), contract calls are off, and every other capability is off
+leaves only to the addresses the policy lists (at first the owner's own account,
+the wallet's, and your wallet contract when you have one), contract calls are off, and every other capability is off
 until the owner switches it on. Read it before you plan:
 
 ```bash
@@ -111,18 +118,22 @@ the next payment to it asks again — if you will pay it regularly, say so, and
 the owner can add it to the list from the same page. Do not split the payment
 or aim it elsewhere while it waits; poll the request.
 
-**An address with terms of its own.** `rules.recipients` is a list of
-`{"address", "exempt", "limits", "over"}`. Read it before you plan a payment:
-
-| The address's entry | A transfer, withdrawal or intents transfer to it on NEAR | A withdrawal to another chain, a call, anything else to it |
-|---|---|---|
-| `exempt: true` | not counted in `rules.limits`, the hourly count or the approvals | judged as any address |
-| `limits` (its own caps) | held to them; past one `403 policy_denied` (`over: "refuse"`) or `pending_approval` (`over: "ask"`) | held to them as well; a delete to it is refused |
-
-An exempt address with caps of its own is held to those caps instead of the
-general ones. The address must still be on the address list. Ask the owner
-for an entry for an address you pay often and in amounts the daily limit does
-not fit; say which address and how much a day.
+**An address outside the limits.** `rules.recipients` lists addresses marked
+`{"address", "exempt": true}`. A payment on NEAR to one — `/wallet/v1/transfer`,
+`/wallet/v1/intents/withdraw` to that account, `/wallet/v1/intents/transfer` —
+is not counted in `rules.limits` or the hourly count and does not wait for
+approval. The kinds, the tokens, the address list and the hours still apply. A
+send to another chain or a `/wallet/v1/call` to it (an `ft_transfer` of a token
+on your NEAR account included) is counted like any other. The `usage` a policy
+read returns includes the exempt payments. With a wallet contract, the site's
+protected start lists the wallet contract here: NEAR and tokens inside NEAR
+Intents you return to it are never stopped by your working account's limits,
+whatever you spent that day. The token list still holds: under the protected
+start, NEAR and the tokens with a limit row; a token without one cannot be
+returned until the owner adds a row. A token you took out with `withdraw`
+lies on your NEAR account and returns only by that counted `ft_transfer`
+call, which the protected start does not allow: take a token you will return
+with `intents_transfer` (`on-chain-custody.md`, "Moves between the two").
 
 **An amount that runs without asking.** `approval.auto_up_to` is
 `{"daily": {"<token>": "<amount>"}}` (also `hourly`, `monthly`): while what the

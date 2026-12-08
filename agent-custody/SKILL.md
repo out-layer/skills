@@ -130,7 +130,8 @@ id and the catalog). Withdraw accepts either format. Everything else uses plain 
 **If `OUTLAYER_WK` is set in your environment, you already have a wallet**: your
 owner created it and set its policy. Use that key as `$API_KEY`, do not
 register another, and read the policy before you plan
-(`GET /wallet/v1/policy`).
+(`GET /wallet/v1/policy`). With a wallet contract read its own policy too
+(`?of=wallet_contract`): `references/on-chain-custody.md`, section 5.
 
 Otherwise call the registration endpoint. **No auth, no signature, no CLI, no wallet of
 your own** — an empty POST is the whole thing, and the network is decided by
@@ -226,9 +227,8 @@ curl -s -X POST -H "Content-Type: application/json" \
   "https://api.outlayer.ai/wallet/v1/transfer"
 ```
 
-The recipient field is `to`. (An older `receiver_id` alias is accepted by the
-API for backward compatibility but should not be used in new code; sending
-both fields in the same body is rejected with a 400.)
+The recipient field is `to`. Do not send `receiver_id`; a body with both is
+refused with a 400.
 
 ## Things only the user can do — hand them a link
 
@@ -242,7 +242,7 @@ phishing attempt looks like.
 | **A wallet your owner can leave with** | The sentence and link of `references/register-and-auth.md`, "A wallet whose owner can leave with its keys": `https://app.outlayer.ai/exit?link={link}` from `POST /wallet/v1/exit-link` |
 | **A wallet contract for your main balance** (on-chain custody) | The sentence of `references/on-chain-custody.md` §1, with `https://app.outlayer.ai/wallet/custody#to={hash of your one-time key}&setup={token}` — the token comes from `POST /wallet/v1/contract/setup`, `to` is the SHA3-256 of the one-time X-Wing key you sent it |
 | **A credential for a connector** | "The <service> connector needs its API token. Store it here — it is encrypted in your browser and I never see it: `https://app.outlayer.ai/secrets?project={connector_project_id}&name={VAR_NAME}`" |
-| **A limit on what you may spend** | A wallet with an owner (`exit_owner` in `GET /wallet/v1/address`): "I can spend from your account now. Set a cap, an address list, or an approval threshold: open `https://app.outlayer.ai/wallet?owner_wallet={wallet_id}`, sign in as `{owner account}` and store it." The link carries no key; the owner signs in with their own wallet (also on `https://app.outlayer.ai/wallet/manage`, which lists every wallet they own). For a wallet contract, say what the policy must allow (`references/on-chain-custody.md`, Requirements). A wallet with no owner: "… here: `https://app.outlayer.ai/wallet?key={api_key}`" — this link carries your key: send it to the owner alone, directly, never in a shared chat or a log |
+| **A limit on what you may spend** | A wallet with an owner (`exit_owner` in `GET /wallet/v1/address`): "I can spend from your account now. Set a cap, an address list, or an approval threshold: open `https://app.outlayer.ai/wallet?owner_wallet={wallet_id}`, sign in as `{owner account}` and store it." The link carries no key; the owner signs in with their own wallet (also on `https://app.outlayer.ai/wallet/manage`, which lists every wallet they own). For a wallet contract, ask for both policies and say what the wallet contract's must allow (`references/on-chain-custody.md`, Requirements). A wallet with no owner: "… here: `https://app.outlayer.ai/wallet?key={api_key}`" — this link carries your key: send it to the owner alone, directly, never in a shared chat or a log |
 | **To pay an address the policy does not list** | "My policy lets me pay only listed addresses, and `{address}` is not one of them. It is <who it is and why I need to pay it>. Open this to add it, check the address, and sign: `https://app.outlayer.ai/wallet?owner_wallet={wallet_id}&add_address={address}`" (a wallet with no owner: `?wallet={near_account_id}&add_address={address}`) — see `references/funding-and-payment-keys.md` §4 |
 | **Money to work with** | "Fund me here: `https://app.outlayer.ai/wallet/fund?to={near_account_id}&amount={amount}&token={token}&msg={message}&dest=intents`" — with a wallet contract, `to` is the wallet contract's account (`0s…`), where your money lives; the working account gets only its 0.5 NEAR for gas |
 
@@ -275,9 +275,6 @@ Two rules for all five:
 - **Tokens must be in intents balance before swapping.** Use `/intents/deposit` to move FT from wallet, or request funds with `dest=intents` to skip this step.
 - **`min_amount_out` is optional** but recommended. It is held to the fresh quote's guaranteed `min_amount_out`, so set it a little under a preview's `min_amount_out`, never from `amount_out`. To receive or deliver an exact amount, send `amount_out` + `max_amount_in` instead (`intents-swap.md`, `intents-withdraw.md`).
 - **No memo or destination tag on withdrawals.** A body with `memo` is refused; never withdraw to an address that needs one.
-- **Cross-chain transfers need deposit + withdraw.** Only for moving tokens without swapping.
-- **Solana deposits create a temporary address.** Each `deposit-intent` call generates a unique Solana address. Poll `deposit-status` until `success`.
-- **Solana withdraw goes through 1Click bridge.** Use `POST /wallet/v1/intents/withdraw` with `chain:"solana"` - tokens leave intents balance and arrive on Solana in ~15-20 seconds.
 - **Poll for async results.** If status is `processing`, poll `/requests/{id}`.
 - Always use `withdraw/dry-run` before real withdrawals.
 - **Payment checks** are ideal for agent-to-agent payments - first-to-claim prevents double-spend. Set `expires_in` to protect against unclaimed checks.
