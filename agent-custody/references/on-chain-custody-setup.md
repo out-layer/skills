@@ -39,12 +39,9 @@ log or a chat), and delete it once you collected. An agent that works in
 turns sends the link, ends its turn, and on later turns calls `collectSetup`
 with `SetupKey.importSecret(saved)` until it returns the key (`null` means the
 owner has not finished; ask again on a later turn). A saved key opens that one
-setup only; opening a setup again ends the link you gave and its key. This
-needs `@outlayer/sdk` newer than 0.1.0-alpha.5; with alpha.5 keep one process
-alive from `openSetup` to `collectSetup`, up to the link's 24 hours.
+setup only; opening a setup again ends the link you gave and its key.
 
-A testnet agent sets `OUTLAYER_NETWORK=testnet` in its environment (SDK newer
-than 0.1.0-alpha.5): every SDK call that passes no `network` then runs on
+A testnet agent sets `OUTLAYER_NETWORK=testnet` in its environment: every SDK call that passes no `network` then runs on
 testnet; an explicit `network` option wins, and any other value of the
 variable throws.
 
@@ -362,7 +359,7 @@ const signature = b58(sign(null, Buffer.from(`auth:${seed}:${timestamp}:@owner`)
 console.log(Buffer.from(JSON.stringify({ account_id: account, seed, pubkey: public_key, timestamp, signature, master: 'owner' })).toString('base64url'));
 ```
 
-`policy-text.mjs` needs `@outlayer/sdk` 0.1.0-alpha.5 or later (`npm i @outlayer/sdk@^0.1.0-alpha.5`).
+`policy-text.mjs` needs `@outlayer/sdk` 0.1.0-alpha.6 or later (`npm i @outlayer/sdk@^0.1.0-alpha.6`).
 
 ```js
 // policy-text.mjs <answer.json> <ciphertext> <wallet_pubkey> — prints the policy text an approved

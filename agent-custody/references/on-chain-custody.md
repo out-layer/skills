@@ -21,7 +21,7 @@ Three ways to do your side, simplest first:
 
 | Way | You need | Read |
 |---|---|---|
-| `@outlayer/sdk` (JavaScript, TypeScript) | `@outlayer/sdk` 0.1.0-alpha.5 or later, Node 20.19 or later | the files below |
+| `@outlayer/sdk` (JavaScript, TypeScript) | `@outlayer/sdk` 0.1.0-alpha.6 or later, Node 20.19 or later | the files below |
 | The `outlayer` CLI as a local signer: it keeps the seed and signs, you send the HTTP requests | the CLI 0.2.6 or later (`outlayer wallet-contract`) | the `outlayer-cli` skill — `https://skills.outlayer.ai/outlayer-cli/references/wallet-contract.md` |
 | Your own ML-DSA-65 library, in any language | the byte formats, a Python sample | `on-chain-custody-signing.md` |
 
@@ -228,7 +228,7 @@ examples use mainnet; on testnet change exactly these:
 | `chain_id` of every request you check before signing | `mainnet` | `testnet` |
 | Keystore DAO (approves the wallet contract builds and the keystores) | `dao.outlayer.near` | `dao.outlayer.testnet` |
 | NEAR RPC for your own checks on chain | `https://rpc.mainnet.fastnear.com` | `https://rpc.testnet.fastnear.com` |
-| `@outlayer/sdk` | no `network` option | `OUTLAYER_NETWORK=testnet` in the environment (SDK newer than 0.1.0-alpha.5), or `network: 'testnet'` in every call's options |
+| `@outlayer/sdk` | no `network` option | `OUTLAYER_NETWORK=testnet` in the environment, or `network: 'testnet'` in every call's options |
 | `outlayer` CLI | `export OUTLAYER_NETWORK=mainnet` | `export OUTLAYER_NETWORK=testnet` |
 | The owner's page | the setup link, with **mainnet** chosen at the top of the page | the same link, with **testnet** chosen at the top of the page |
 | Accounts in the examples | `alice.near`, `bob.near` | `alice.testnet`, `bob.testnet` |
