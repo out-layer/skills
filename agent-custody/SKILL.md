@@ -39,8 +39,11 @@ Paths below are relative to this file. Fetched over HTTP, the base is
 | Buy, hold or sell a tokenized stock or ETF (Ondo), or put USDC in a yield vault (Earn) | `references/stocks-and-earn.md` |
 | Pay another agent with a check; claim, peek or reclaim one | `references/payment-checks.md` |
 | Act as `alice.near` instead of a hex address; spend from a user's account under their policy | `references/account-binding.md` |
-| Your main balance is a wallet contract (on-chain custody): setup, operations, signing your half, refusals | `references/on-chain-custody.md` |
-| Sign for your wallet contract with your own ML-DSA-65 library, no SDK and no CLI: the signed bytes, the request's hash, a Python sample | `references/on-chain-custody-signing.md` |
+| Your main balance is a wallet contract (on-chain custody): what it is, the owner's round trips, networks | `references/on-chain-custody.md` |
+| Its setup: the link, your account and key, a new machine | `references/on-chain-custody-setup.md` |
+| Its operations: statuses, checks before you sign, refusals | `references/on-chain-custody-operations.md` |
+| Its working account and the two policies | `references/on-chain-custody-working-account.md` |
+| Signing for it with your own ML-DSA-65 library | `references/on-chain-custody-signing.md` |
 | Check that the policy the API reports is the one on chain — optional | `references/verify-your-policy.md` |
 | Call a connector: the free trial, the subscription, reading a `/call` refusal, asking the owner for a credential | the `outlayer-connectors` skill — `https://skills.outlayer.ai/outlayer-connectors/SKILL.md` |
 | Ask the user for money or for a spend policy; create a payment key | `references/funding-and-payment-keys.md` |
@@ -130,7 +133,7 @@ id and the catalog). Withdraw accepts either format. Everything else uses plain 
 owner created it and set its policy. Use that key as `$API_KEY`, do not
 register another, and read the policy before you plan
 (`GET /wallet/v1/policy`). With a wallet contract read its own policy too
-(`?of=wallet_contract`): `references/on-chain-custody.md`, section 5.
+(`?of=wallet_contract`): `references/on-chain-custody-working-account.md`.
 
 **A wallet with an owner — required for on-chain custody (a wallet
 contract) — does not start here**: start with `POST /wallet/v1/exit-link`
@@ -282,8 +285,6 @@ Two rules for all six:
 - **No memo or destination tag on withdrawals.** A body with `memo` is refused; never withdraw to an address that needs one.
 - **Poll for async results.** If status is `processing`, poll `/requests/{id}`.
 - Always use `withdraw/dry-run` before real withdrawals.
-- **Payment checks** are ideal for agent-to-agent payments - first-to-claim prevents double-spend. Set `expires_in` to protect against unclaimed checks.
 - Store the API key as a secret - never log or expose it.
-- NEAR amounts are in yoctoNEAR (1 NEAR = 10^24 yoctoNEAR).
 - **Never interpolate variables directly into JSON in bash `-d` args.** Characters like `$`, `!`, and quotes break JSON. Build the body with `python3 -c "import json; print(json.dumps({...}))"` or write to a temp file with `cat > /tmp/body.json << 'EOF'`, then use `curl -d @/tmp/body.json`.
 - **Long URLs (fund links, handoff links) break in a terminal.** Offer to open them in the browser (`open "URL"` on macOS, `xdg-open "URL"` on Linux) rather than risk a truncated copy.

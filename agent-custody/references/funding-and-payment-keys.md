@@ -50,7 +50,7 @@ the wallet contract's (`GET /wallet/v1/policy?of=wallet_contract`), which
 judges what leaves the wallet contract, and your working account's
 (`GET /wallet/v1/policy`), which judges everything in this file. The same
 owner link opens both. Which judges what, and how money moves between them:
-`on-chain-custody.md`, section 5.
+`on-chain-custody-working-account.md`.
 
 ### A wallet under an address list
 
@@ -145,7 +145,7 @@ start, NEAR and the tokens with a limit row (USDC on mainnet); a token without o
 returned until the owner adds a row. A token you took out with `withdraw`
 lies on your NEAR account and returns only by that counted `ft_transfer`
 call, which the protected start does not allow: take a token you will return
-with `intents_transfer` (`on-chain-custody.md`, "Moves between the two").
+with `intents_transfer` (`on-chain-custody-working-account.md`, "Moves between the two").
 
 **An amount that runs without asking.** `approval.auto_up_to` is
 `{"daily": {"<token>": "<amount>"}}` (also `hourly`, `monthly`): while what the

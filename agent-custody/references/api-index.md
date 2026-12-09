@@ -136,7 +136,7 @@
 | Sign EVM typed data / message / raw tx | POST | `/wallet/v1/evm/sign-typed-data` · `/evm/sign-message` · `/evm/sign-transaction` | - (off-chain; you broadcast) |
 | Sign Solana message / transaction | POST | `/wallet/v1/solana/sign-message` · `/solana/sign-transaction` | - (off-chain; you broadcast) |
 | Audit log | GET | `/wallet/v1/audit?limit=50` | - |
-| Read your policy and its usage | GET | `/wallet/v1/policy`; with a wallet contract, its own policy is `?of=wallet_contract` (`on-chain-custody.md`, section 5) | - |
+| Read your policy and its usage | GET | `/wallet/v1/policy`; with a wallet contract, its own policy is `?of=wallet_contract` (`on-chain-custody-working-account.md`) | - |
 | Place a limit order | POST | `/wallet/v1/limit-orders` | gasless |
 | List limit orders | GET | `/wallet/v1/limit-orders?open={bool}&limit={1..100}&offset={n}` | - |
 | Read a limit order | GET | `/wallet/v1/limit-orders/{order_id}` | - |

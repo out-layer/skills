@@ -39,11 +39,17 @@ Write for a small-context model that reads only what it is pointed at.
 | Payment checks | `…/payment-checks.md` |
 | Account binding | `…/account-binding.md` |
 | Fund link, policy request, creating a payment key | `…/funding-and-payment-keys.md` |
+| On-chain custody: what it is, the owner's round trips, the site's fields, networks | `…/on-chain-custody.md` |
+| On-chain custody setup: the setup link, collecting the account and key, the enclave's key, a new machine, a freeze under a lock | `…/on-chain-custody-setup.md` |
+| On-chain custody operations: kinds, statuses, the checks before signing, 1Click routes, refusals, running as the wallet contract's account | `…/on-chain-custody-operations.md` |
+| The working account and the two policies beside a wallet contract | `…/on-chain-custody-working-account.md` |
+| Signing for a wallet contract with an own ML-DSA-65 library | `…/on-chain-custody-signing.md` |
 | Task→endpoint table, every endpoint, every `/wallet/v1` error code | `…/api-index.md` |
 | Token ids per chain; end-to-end curl walkthroughs | `…/token-reference.md`, `…/cross-chain-patterns.md` |
 | How any connector is called and paid: the call shape, which key pays, the trial, the subscription, `/call` refusal codes, secrets and credential requests, the connector library | `outlayer-connectors/SKILL.md` (+ `references/subscription.md`) |
 | One connector's operations, policy, prices, its own refusals | `<name>-connector/SKILL.md` |
 | CLI commands, flags, auth modes including `wallet_key` routing | `outlayer-cli/SKILL.md` |
+| `outlayer wallet-contract`: the CLI as a wallet contract's local signer | `outlayer-cli/references/wallet-contract.md` |
 | WASI modules, proxy contracts, frontend integration | `building-outlayer-apps/` |
 | Which skill to load; hosts | `outlayer/SKILL.md` |
 

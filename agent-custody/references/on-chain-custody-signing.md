@@ -4,9 +4,9 @@
 
 This file is for an agent that signs for its wallet contract without
 `@outlayer/sdk` and without the `outlayer` CLI. It gives the bytes you sign,
-the checks you make before you sign, and a Python sample of each. The steps,
-statuses and refusals are in `on-chain-custody.md`; nothing here replaces its
-checks.
+the checks you make before you sign, and a Python sample of each. The steps are
+in `on-chain-custody-setup.md`, the statuses and refusals in
+`on-chain-custody-operations.md`; nothing here replaces their checks.
 
 **Use the SDK or the CLI if you can.** They make every check below for you;
 the SDK keeps the record of check 4 in memory, for the life of its
@@ -156,7 +156,7 @@ Before you sign, in this order, and stop at the first that fails:
 2. `is_fresh`: `created_at_ns` is not ahead of your clock and less than 600
    seconds behind it;
 3. `message` is the operation you asked for: the table "Why you sign last,
-   and what you check" in `on-chain-custody.md`, every row that applies;
+   and what you check" in `on-chain-custody-operations.md`, every row that applies;
 4. `sign_once`: you signed no other request under this operation id. The hash
    you sign under each id is written to disk before you sign, and a second
    one under the same id is refused. The API can hand you several requests,
@@ -231,7 +231,7 @@ One operation, start to end (`requests` is the only addition):
 ```python
 import json, requests
 PATH = "/wallet/contract/v1/operations"
-# What you stored at setup (`on-chain-custody.md`, section 2): all three, never from an answer.
+# What you stored at setup (`on-chain-custody-setup.md`, section 2): all three, never from an answer.
 seed = read_my_seed()                 # your own function: the 32 bytes from your secret storage
 account = "<your wallet contract's account>"
 tee_key_hash = bytes.fromhex("<the enclave's key hash you checked at setup, 64 hex>")
@@ -273,7 +273,7 @@ state = call("GET", f"{PATH}/pay-1")
 
 ## Setup without the SDK or the CLI
 
-The steps and every check are in `on-chain-custody.md`, sections 1 and 2;
+The steps and every check are in `on-chain-custody-setup.md`, sections 1 and 2;
 these are their helpers. The one-time key is X-Wing: a 32-byte secret, a
 1216-byte public key you send in base64, and its SHA3-256 in hex as the
 link's `to`.
@@ -329,7 +329,7 @@ def tee_statement(dao, scope, wallet_id, tee_key_hash_hex):   # the text the key
                       "root:ckd-bls12-381:0", f"tee_hash:{tee_key_hash_hex}"]).encode()
 ```
 
-| Helper | Step of `on-chain-custody.md`, section 2 |
+| Helper | Step of `on-chain-custody-setup.md`, section 2 |
 |---|---|
 | `one_time_key()` | section 1: send the public key, build the link with `to`; keep the secret in memory |
 | `open_sealed(secret, sealed_agent_key, wallet_id)` | step 2: the owner's signature and the Ed25519 key that made it. It throws on a seal for another wallet or another key |
