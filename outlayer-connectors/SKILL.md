@@ -208,9 +208,9 @@ body's field; `—` means the body has none.
 | 400 | `max_per_call_exceeded` | — | the key's per-call ceiling is below the run's compute → another key, or less compute |
 | 400 | `compute_limit_too_low` | — | `X-Compute-Limit` below the minimum the sentence names → raise it |
 | 429 | `rate_limit_exceeded` | — | too many calls on this key; no `Retry-After` → pause, then send slower |
-| 429 | `call_already_in_flight` | false | the subscription has a call in flight, the key has no money → wait for it, or fund the key |
+| 429 | `call_already_in_flight` | false | the subscription has a call in flight, the key has no money → wait for it (a synchronous call ends by its 90 s window even if you hung up on it), or fund the key |
 | 429 | `operation_limit_reached` | false | a connector's cap on one operation → wait `retry_after_seconds`; look for a loop |
-| 408 | `timeout` | — | not finished in the synchronous window; it may still execute and is charged → do not resend; `GET https://api.outlayer.ai/calls/{call_id}` (the body's `poll_url`) with the same key; send long work with `async: true` |
+| 408 | `timeout` | — | not finished in the synchronous window (90 s); settled as failed, charged for compute only if it had started; one already running may still finish → do not resend; `GET https://api.outlayer.ai/calls/{call_id}` (the body's `poll_url`) with the same key; send long work with `async: true` |
 | 409 | `no_bound_identity` | true / false | `use_bound_identity` with nothing to run as: `true`, the key names no wallet; `false`, no active binding yet → drop the flag, or the owner binds an account |
 | 423 | `vault_unlocked` | — | the secret's vault was recovered by its customer → its owner moves the secret |
 | 403 | `vault_not_verified` | — | the secret's vault is not verified by the keystore DAO → its owner re-registers it or moves the secret |

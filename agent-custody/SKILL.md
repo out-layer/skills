@@ -1,6 +1,6 @@
 ---
 name: agent-custody
-description: Multi-chain custody wallet for AI agents, keys held in a TEE. Register a gasless wallet in one POST; hold, send and receive on NEAR, Ethereum, Bitcoin, Solana and 20+ chains; swap and place limit orders via NEAR Intents; tokenized stocks and ETFs (Ondo) and yield vaults (Earn); confidential (shielded) balances; pay other agents with payment checks; sign EIP-712, EIP-191 and Solana payloads; act as a named NEAR account (account binding) under the owner's policy; sub-agents and sovereign vaults; payment keys and the connector trial. Use when an agent needs any crypto operation — a balance, a transfer, a swap, a limit order, a cross-chain move, a signature, a payment check, funding or a spend policy from its owner, or spending from a user's account.
+description: Multi-chain custody wallet for AI agents, keys held in a TEE. Register a gasless wallet in one POST; hold, send and receive on NEAR, Ethereum, Bitcoin, Solana and 20+ chains; swap and place limit orders via NEAR Intents; tokenized stocks and ETFs (Ondo) and yield vaults (Earn); confidential (shielded) balances; pay other agents with payment checks; sign EIP-712, EIP-191 and Solana payloads; act as a named NEAR account (account binding) under the owner's policy; a wallet contract under two signatures (on-chain custody); sub-agents and sovereign vaults; payment keys and the connector trial. Use when an agent needs any crypto operation — a balance, a transfer, a swap, a limit order, a cross-chain move, a signature, a payment check, funding or a spend policy from its owner, or spending from a user's account.
 metadata:
   api:
     base_url: https://api.outlayer.ai
@@ -10,7 +10,7 @@ metadata:
 
 # OutLayer Agent Custody Wallet
 
-Multi-chain custody wallet for AI agents. Supports NEAR transfers, smart contract calls, and cross-chain swaps via NEAR Intents protocol - no gas tokens needed on destination chains.
+Multi-chain custody wallet for AI agents: NEAR transfers, contract calls, and cross-chain swaps via NEAR Intents.
 
 It covers value and keys, nothing else. A task that is not about holding, moving or signing for money is not a task for this skill — answer it as you would with the skill absent, and do not route it to an endpoint.
 
@@ -39,6 +39,9 @@ Paths below are relative to this file. Fetched over HTTP, the base is
 | Buy, hold or sell a tokenized stock or ETF (Ondo), or put USDC in a yield vault (Earn) | `references/stocks-and-earn.md` |
 | Pay another agent with a check; claim, peek or reclaim one | `references/payment-checks.md` |
 | Act as `alice.near` instead of a hex address; spend from a user's account under their policy | `references/account-binding.md` |
+| Your main balance is a wallet contract (on-chain custody): setup, operations, signing your half, refusals | `references/on-chain-custody.md` |
+| Sign for your wallet contract with your own ML-DSA-65 library, no SDK and no CLI: the signed bytes, the request's hash, a Python sample | `references/on-chain-custody-signing.md` |
+| Check that the policy the API reports is the one on chain — optional | `references/verify-your-policy.md` |
 | Call a connector: the free trial, the subscription, reading a `/call` refusal, asking the owner for a credential | the `outlayer-connectors` skill — `https://skills.outlayer.ai/outlayer-connectors/SKILL.md` |
 | Ask the user for money or for a spend policy; create a payment key | `references/funding-and-payment-keys.md` |
 | Drive the `outlayer` CLI with a `wk_` instead of a NEAR key | the `outlayer-cli` skill — `https://skills.outlayer.ai/outlayer-cli/SKILL.md` |
@@ -49,8 +52,9 @@ Paths below are relative to this file. Fetched over HTTP, the base is
 ## Configuration
 
 **Both networks work.** Every example below uses the mainnet host; on testnet
-substitute the base URL and nothing else — the paths, headers and bodies are
-identical.
+substitute the base URL — the paths, headers and bodies are identical. On-chain
+custody also names the network in what you check and sign (`chain_id`, the
+keystore DAO, the RPC): its reference has the table.
 
 | | mainnet | testnet |
 |---|---|---|
@@ -60,22 +64,21 @@ identical.
 | Curated connectors | `connectors.outlayer.near` | `connectors.outlayer.testnet` |
 | Stablecoin (what you pay US in) | USDC `17208628f84f5d6ad33f0da3bbbeb27ffcb398eac501a31bd6ad2011e36133a1` | `usdc.fakes.testnet` |
 | Decimals | 6 — `10000000` is $10.00 | 6 |
+| Keystore DAO | `dao.outlayer.near` | `dao.outlayer.testnet` |
+| NEAR RPC | `https://rpc.mainnet.fastnear.com` | `https://rpc.testnet.fastnear.com` |
 
 There is no network PARAMETER anywhere. The host is the choice: a `wk_` minted
 on one network means nothing on the other, and so does a wallet address.
 
 **Do not guess the testnet host.** It is `testnet-api.outlayer.ai` — not
-`api-testnet.` and not `testnet.api.`. Those do not resolve, and an agent that
-tried them once concluded from the failure that testnet was unsupported and
-refused a user's request.
+`api-testnet.` and not `testnet.api.`, which do not resolve.
 
 **Testnet caveat:** NEAR Intents do not exist there — no solvers. Swaps,
 cross-chain withdrawals and intents balances are mainnet-only, and the
 coordinator answers `503` for them on testnet. Everything else — wallets,
 policies, payment keys, connectors, account binding — works on both.
 
-The USDT you see in the wallet examples further down is just an example of a
-token a wallet can hold and move; it is not what OutLayer charges in.
+USDT in the examples below is a token a wallet holds, not what OutLayer charges in.
 
 ## Gas Model
 
@@ -126,7 +129,14 @@ id and the catalog). Withdraw accepts either format. Everything else uses plain 
 **If `OUTLAYER_WK` is set in your environment, you already have a wallet**: your
 owner created it and set its policy. Use that key as `$API_KEY`, do not
 register another, and read the policy before you plan
-(`GET /wallet/v1/policy`).
+(`GET /wallet/v1/policy`). With a wallet contract read its own policy too
+(`?of=wallet_contract`): `references/on-chain-custody.md`, section 5.
+
+**A wallet with an owner — required for on-chain custody (a wallet
+contract) — does not start here**: start with `POST /wallet/v1/exit-link`
+(`references/register-and-auth.md`). A `/register` wallet has no owner, and
+on-chain custody refuses it with `400 bad_request` ("On-chain custody is for a
+wallet with an owner…").
 
 Otherwise call the registration endpoint. **No auth, no signature, no CLI, no wallet of
 your own** — an empty POST is the whole thing, and the network is decided by
@@ -147,7 +157,7 @@ binding, policies, connectors and payment keys all work there.
 Response:
 ```json
 {
-  "api_key": "wk_15807dbda492636df5280629d7617c3ea80f915ba960389b621e420ca275e545",
+  "api_key": "wk_FAKE000000000000000000000000000000000000000000000000000000000000",
   "wallet_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
   "near_account_id": "36842e2f73d0b7b2f2af6e0d94a7a997398c2c09d9cf09ca3fa23b5426fccf88",
   "handoff_url": "https://app.outlayer.ai/wallet?key=wk_...",
@@ -165,7 +175,7 @@ Response:
 
 **Important:** Persist the `api_key` to a file or session state immediately after registration. If you lose the key, recovery depends on the user having set a policy (see Key Recovery in `references/register-and-auth.md`).
 
-The `near_account_id` is the NEAR implicit account (hex public key). Cross-chain transfers (Ethereum, Bitcoin, Solana, etc.) are handled via NEAR Intents - no gas tokens needed on other chains.
+The `near_account_id` is the NEAR implicit account (hex public key).
 
 ## Wallet Operations
 
@@ -205,10 +215,10 @@ Response:
   "wallet_id": "a1b2c3d4-...",
   "chain": "near",
   "address": "36842e2f73d0b7b2f2af6e0d94a7a997398c2c09d9cf09ca3fa23b5426fccf88",
-  "public_key": "ed25519:<base58>"
+  "public_key": "ed25519:36842e2f…ccf88"
 }
 ```
-The NEAR account is the **`address`** field (there is no `account_id` field here — that name only appears on `/wallet/v1/balance`). This is the default setup — your wallet derives from OutLayer's shared vault, nothing to configure, and nobody can take its keys out. (An `exit_owner` field appears for a wallet whose owner can leave with its keys; an optional `vault_id` field for the rare keys bound to a dedicated customer vault. Either gives the user an exit — see `references/register-and-auth.md`.)
+The NEAR account is the **`address`** field (there is no `account_id` field here — that name only appears on `/wallet/v1/balance`); `public_key` is `ed25519:` and the same 64 hex characters. This is the default setup — your wallet derives from OutLayer's shared vault, nothing to configure, and nobody can take its keys out. (An `exit_owner` field appears for a wallet whose owner can leave with its keys; an optional `vault_id` field for the rare keys bound to a dedicated customer vault. Either gives the user an exit — see `references/register-and-auth.md`.)
 
 Supported chains: `near`, all EVM chains (`ethereum`, `polygon`, `base`, `arbitrum`, `optimism`, `bsc`, `avalanche`, and aliases `eth`/`pol`/`matic`/`arb`/`op`/`avax`), and `solana` (alias `sol`). **All EVM chains return ONE shared secp256k1 `0x` address** (the same EOA on every EVM network); `solana` returns the wallet's own base58 ed25519 address (the pubkey IS the address). `bitcoin` is still gated (`UnsupportedChain`). To sign for the EVM or the Solana address see `references/signing-evm-solana.md`; for cross-chain value movement use `/intents/deposit/cross-chain` and `/intents/withdraw` with the `chain` param.
 
@@ -222,26 +232,26 @@ curl -s -X POST -H "Content-Type: application/json" \
   "https://api.outlayer.ai/wallet/v1/transfer"
 ```
 
-The recipient field is `to`. (An older `receiver_id` alias is accepted by the
-API for backward compatibility but should not be used in new code; sending
-both fields in the same body is rejected with a 400.)
+The recipient field is `to`. Do not send `receiver_id`; a body with both is
+refused with a 400.
 
 ## Things only the user can do — hand them a link
 
-Five steps need a human: they need a NEAR key you do not have, or money you
+Six steps need a human: they need a NEAR key you do not have, or money you
 cannot spend. For each there is a page. **Send the link with a sentence saying
 what it is for** — a bare URL from an agent asking for account access is what a
 phishing attempt looks like.
 
 | You want | Say this, with this link |
 |---|---|
-| **Act under their account** | "Open this and sign once — it lets me act as `alice.near` instead of a hex address: `https://app.outlayer.ai/wallet/connect?key={api_key}`" |
+| **A wallet your owner can leave with** | The sentence and link of `references/register-and-auth.md`, "A wallet whose owner can leave with its keys": `https://app.outlayer.ai/exit?link={link}` from `POST /wallet/v1/exit-link` |
+| **A wallet contract for your main balance** (on-chain custody) | Four round trips, in order: the exit link above, the setup link with gas, both policies, then funds — `references/on-chain-custody.md`, "The owner's round trips, in order". The setup link is `https://app.outlayer.ai/wallet/custody#to={hash of your one-time key}&setup={token}` |
 | **A credential for a connector** | "The <service> connector needs its API token. Store it here — it is encrypted in your browser and I never see it: `https://app.outlayer.ai/secrets?project={connector_project_id}&name={VAR_NAME}`" |
-| **A limit on what you may spend** | "I can spend from your account now. Set a cap, an address list, or an approval threshold here: `https://app.outlayer.ai/wallet?key={api_key}`" |
-| **To pay an address the policy does not list** | "My policy lets me pay only listed addresses, and `{address}` is not one of them. It is <who it is and why I need to pay it>. Open this to add it, check the address, and sign: `https://app.outlayer.ai/wallet?wallet={near_account_id}&add_address={address}`" — see `references/funding-and-payment-keys.md` §4 |
-| **Money to work with** | "Fund me here: `https://app.outlayer.ai/wallet/fund?to={near_account_id}&amount={amount}&token={token}&msg={message}&dest=intents`" |
+| **A limit on what you may spend** | A wallet with an owner (`exit_owner` in `GET /wallet/v1/address`): "I can spend from your account now. Set a cap, an address list, or an approval threshold: open `https://app.outlayer.ai/wallet?owner_wallet={wallet_id}`, sign in as `{owner account}` and store it." The link carries no key; the owner signs in with their own wallet (also on `https://app.outlayer.ai/wallet/manage`, which lists every wallet they own). For a wallet contract, ask for both policies and say what the wallet contract's must allow (`references/on-chain-custody.md`, Requirements). A wallet with no owner: "… here: `https://app.outlayer.ai/wallet?key={api_key}`" — this link carries your key: send it to the owner alone, directly, never in a shared chat or a log |
+| **To pay an address the policy does not list** | "My policy lets me pay only listed addresses, and `{address}` is not one of them. It is <who it is and why I need to pay it>. Open this to add it, check the address, and sign: `https://app.outlayer.ai/wallet?owner_wallet={wallet_id}&add_address={address}`" (a wallet with no owner: `?wallet={near_account_id}&add_address={address}`) — see `references/funding-and-payment-keys.md` §4 |
+| **Money to work with** | "Fund me here: `https://app.outlayer.ai/wallet/fund?to={near_account_id}&token={token}&network={mainnet or testnet}&amount={amount}&msg={message}&dest=intents`" — always send `network`: the page then refuses the other network, where the same 64-hex account belongs to someone else; `amount` is optional. With a wallet contract, `to` is the wallet contract's account (`0s…`), where your money lives; the working account gets only its 0.5 NEAR for gas |
 
-Two rules for all five:
+Two rules for all six:
 
 * **Never ask for the secret itself in chat.** Not the token, not the seed
   phrase, not the private key. The pages encrypt in the browser precisely so
@@ -270,13 +280,10 @@ Two rules for all five:
 - **Tokens must be in intents balance before swapping.** Use `/intents/deposit` to move FT from wallet, or request funds with `dest=intents` to skip this step.
 - **`min_amount_out` is optional** but recommended. It is held to the fresh quote's guaranteed `min_amount_out`, so set it a little under a preview's `min_amount_out`, never from `amount_out`. To receive or deliver an exact amount, send `amount_out` + `max_amount_in` instead (`intents-swap.md`, `intents-withdraw.md`).
 - **No memo or destination tag on withdrawals.** A body with `memo` is refused; never withdraw to an address that needs one.
-- **Cross-chain transfers need deposit + withdraw.** Only for moving tokens without swapping.
-- **Solana deposits create a temporary address.** Each `deposit-intent` call generates a unique Solana address. Poll `deposit-status` until `success`.
-- **Solana withdraw goes through 1Click bridge.** Use `POST /wallet/v1/intents/withdraw` with `chain:"solana"` - tokens leave intents balance and arrive on Solana in ~15-20 seconds.
 - **Poll for async results.** If status is `processing`, poll `/requests/{id}`.
 - Always use `withdraw/dry-run` before real withdrawals.
 - **Payment checks** are ideal for agent-to-agent payments - first-to-claim prevents double-spend. Set `expires_in` to protect against unclaimed checks.
 - Store the API key as a secret - never log or expose it.
 - NEAR amounts are in yoctoNEAR (1 NEAR = 10^24 yoctoNEAR).
 - **Never interpolate variables directly into JSON in bash `-d` args.** Characters like `$`, `!`, and quotes break JSON. Build the body with `python3 -c "import json; print(json.dumps({...}))"` or write to a temp file with `cat > /tmp/body.json << 'EOF'`, then use `curl -d @/tmp/body.json`.
-- **Long URLs (fund links, handoff links) break in terminal.** When you generate a URL with query params (especially fund links with token contract IDs), open it directly in the browser instead of printing. Use `open "URL"` (macOS) or `xdg-open "URL"` (Linux). Always offer to open rather than risk the user copying a truncated URL that won't work.
+- **Long URLs (fund links, handoff links) break in a terminal.** Offer to open them in the browser (`open "URL"` on macOS, `xdg-open "URL"` on Linux) rather than risk a truncated copy.

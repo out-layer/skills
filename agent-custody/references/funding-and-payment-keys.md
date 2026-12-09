@@ -8,14 +8,15 @@ NEAR balance is needed for on-chain operations (`/call`, `/transfer`). Intents b
 
 **Fund link format:**
 ```
-https://app.outlayer.ai/wallet/fund?to={near_account_id}&amount={amount}&token={token}&msg={message}&dest=intents
+https://app.outlayer.ai/wallet/fund?to={account}&token={token}&network={mainnet|testnet}&amount={amount}&msg={message}&dest=intents
 ```
 
 | Param | Required | Description |
 |-------|----------|-------------|
-| `to` | yes | Agent's NEAR account (the `near_account_id` from registration) |
-| `amount` | yes | Human-readable amount (e.g. `1` for 1 NEAR, `10` for 10 USDT) |
+| `to` | yes | The account to fund: your `near_account_id`; with a wallet contract, the wallet contract's account for money and the working account for gas (`on-chain-custody.md`) |
 | `token` | no | `near` (default) or FT contract ID (e.g. `usdt.tether-token.near`) |
+| `network` | always send it | `mainnet` or `testnet`. The page refuses to send on the other network and offers to switch: a 64-hex implicit account exists on both, and a payment on the wrong one pays someone else |
+| `amount` | no | Human-readable amount (e.g. `1` for 1 NEAR, `10` for 10 USDT); without it the user types it |
 | `msg` | no | Message to display to the user (URL-encoded) |
 | `dest` | no | `intents` - deposit directly to agent's Intents balance (FT tokens only) |
 
@@ -25,25 +26,45 @@ The page includes a toggle so the user can switch between direct transfer and In
 
 **Example - request 10 USDC to Intents balance:**
 ```
-https://app.outlayer.ai/wallet/fund?to={near_account_id}&amount=10&token=17208628f84f5d6ad33f0da3bbbeb27ffcb398eac501a31bd6ad2011e36133a1&msg=Fund+my+trading+balance&dest=intents
+https://app.outlayer.ai/wallet/fund?to={near_account_id}&token=17208628f84f5d6ad33f0da3bbbeb27ffcb398eac501a31bd6ad2011e36133a1&network=mainnet&amount=10&msg=Fund+my+trading+balance&dest=intents
 ```
 
-## 4. Request Policy from User (Optional)
+## 4. Request a policy from the user (required before a wallet contract is funded)
 
 A policy defines spending limits, address whitelists, and multisig rules.
 
-**Available policy types:** spending limits, address whitelist/blacklist, allowed tokens, transaction types, time restrictions, rate limits, multisig approval, capability toggles (`raw_sign` — on `near` only when `chains` lists it, `swap`, `cross_chain_withdraw`, `limit_order`, `payment_check`, EVM signing `evm_sign`, and Solana signing `solana_sign` — both default-DENY under a policy, set `allowed:true` to permit, each with a `raw_tx` sub-flag default-OFF; `intents_call` — a `call` to `intents.near` itself, or an Agent Connect promise aimed at it, denied with or without a policy, because it acts as the wallet's intents account and can add a key that signs for it outside the TEE for good), authorized API keys, webhooks.
+**Available policy types:** spending limits, address whitelist/blacklist, allowed tokens, transaction types, time restrictions (`allowed_hours` is `[start, end]` in UTC, each an hour from 0 to 23, the end not included, and may run over midnight as `[22, 6]`; omit it for the whole day, since `[0, 24]` cannot be read and `[2, 2]` holds no hour, and under either nothing is signed; `allowed_days` are 1 = Monday to 7 = Sunday), rate limits, multisig approval, capability toggles (`raw_sign` — on `near` only when `chains` lists it, `swap`, `cross_chain_withdraw`, `limit_order`, `payment_check`, EVM signing `evm_sign`, and Solana signing `solana_sign` — both default-DENY under a policy, set `allowed:true` to permit, each with a `raw_tx` sub-flag default-OFF; `intents_call` — a `call` to `intents.near` itself, or an Agent Connect promise aimed at it, denied with or without a policy, because it acts as the wallet's intents account and can add a key that signs for it outside the TEE for good), authorized API keys, webhooks.
 
-**Message to user:**
-> Please configure a security policy for your wallet:
-> https://app.outlayer.ai/wallet?key={api_key}
+**Message to user**, for a wallet with an owner (`exit_owner` in `GET /wallet/v1/address`):
+> Please set a security policy for my wallet: open
+> https://app.outlayer.ai/wallet?owner_wallet={wallet_id}, sign in as {owner account} and store it.
+
+The link carries no key: the owner signs in with their own wallet, and
+`https://app.outlayer.ai/wallet/manage` lists every wallet they own. A wallet
+with no owner has no one to sign in: its link carries your key,
+`https://app.outlayer.ai/wallet?key={api_key}` — send it to the user alone,
+directly, never in a shared chat or a log.
+
+**With a wallet contract you have two policies**, each stored by the owner:
+the wallet contract's (`GET /wallet/v1/policy?of=wallet_contract`), which
+judges what leaves the wallet contract, and your working account's
+(`GET /wallet/v1/policy`), which judges everything in this file. The same
+owner link opens both. Which judges what, and how money moves between them:
+`on-chain-custody.md`, section 5.
 
 ### A wallet under an address list
 
-An owner who created the wallet for you usually starts it protected: money
-leaves only to the addresses the policy lists (at first the owner's own account
-and the wallet's), contract calls are off, and every other capability is off
-until the owner switches it on. Read it before you plan:
+An owner who created the wallet for you usually starts it protected (the
+site's "Basic protection"): money leaves only to the addresses the policy lists
+(at first the owner's own account, the wallet's, and your wallet contract when
+you have one), as `transfer`, `intents_withdraw` or `intents_transfer`, and
+also to another chain (`cross_chain_withdraw` is on, to a listed address).
+Contract calls are off, and every other capability is off until the owner
+switches it on. Only NEAR and the tokens with a limit row move: the start sets
+`rules.limits.daily` to 1 NEAR (`native`) and, on mainnet, 10 USDC; the owner
+can change both before storing. A token with a limit row and no amount in it
+moves with no limit. A wallet contract's protected start differs:
+`on-chain-custody.md`, Requirements. Read it before you plan:
 
 ```bash
 curl -s -H "Authorization: Bearer $API_KEY" "https://api.outlayer.ai/wallet/v1/policy"
@@ -62,12 +83,14 @@ list. A send to any other address is refused before anything moves:
 * **Ask the owner to add the address**, with a link that names it:
 
   ```
-  https://app.outlayer.ai/wallet?wallet={near_account_id}&add_address={address}
+  https://app.outlayer.ai/wallet?owner_wallet={wallet_id}&add_address={address}
   ```
 
   The page shows the address, puts it on the list, and the owner signs one
   transaction. Several addresses: repeat `add_address`. The link carries no
-  key — the owner opens it in the browser where the wallet was set up. Say in
+  key: the owner signs in with their own wallet. A wallet with no owner:
+  `https://app.outlayer.ai/wallet?wallet={near_account_id}&add_address={address}`,
+  opened in the browser where the wallet was set up. Say in
   your message who the address belongs to and what the payment is for; the
   page shows the owner only the address itself.
 * **A connector's funding address is an address like any other.** The first
@@ -102,6 +125,27 @@ page marks the address as new in the browser where the wallet was set up. Approv
 the next payment to it asks again — if you will pay it regularly, say so, and
 the owner can add it to the list from the same page. Do not split the payment
 or aim it elsewhere while it waits; poll the request.
+
+**An address outside the limits.** `rules.recipients` lists addresses marked
+`{"address", "exempt": true}`. A payment on NEAR to one — `/wallet/v1/transfer`,
+`/wallet/v1/intents/withdraw` to that account, `/wallet/v1/intents/transfer` —
+is not counted in `rules.limits` or the hourly count and does not wait for
+approval. The kinds, the tokens, the address list and the hours still apply. A
+send to another chain or a `/wallet/v1/call` to it (an `ft_transfer` of a token
+on your NEAR account included) is counted like any other. The `usage` a policy
+read returns is gross: it includes the exempt payments, which the limits do not
+count. What is left of a limit for counted payments is not readable from the
+API; estimate it yourself as the limit minus (`usage` for that token and window
+minus what you paid to exempt addresses in the same window, from your own log).
+With a wallet contract, the site's
+protected start lists the wallet contract here: NEAR and tokens inside NEAR
+Intents you return to it are never stopped by your working account's limits,
+whatever you spent that day. The token list still holds: under the protected
+start, NEAR and the tokens with a limit row (USDC on mainnet); a token without one cannot be
+returned until the owner adds a row. A token you took out with `withdraw`
+lies on your NEAR account and returns only by that counted `ft_transfer`
+call, which the protected start does not allow: take a token you will return
+with `intents_transfer` (`on-chain-custody.md`, "Moves between the two").
 
 **An amount that runs without asking.** `approval.auto_up_to` is
 `{"daily": {"<token>": "<amount>"}}` (also `hourly`, `monthly`): while what the

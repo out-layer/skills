@@ -207,7 +207,9 @@ You cannot create such a wallet yourself. The owner's registration is a transact
 person signs in their NEAR wallet. You ask, they sign, you check:
 
 ```bash
-# 1. Ask for a key and a link. No auth. Optional body: {"seed": "trading"}.
+# 1. Ask for a key and a link. No auth. Optional body: {"seed": "trading"} — a name for this
+#    wallet among the owner's; keep it with your configuration: the owner needs it to find
+#    the wallet again. Without one the wallet takes the owner's next free number, 0, 1, …
 curl -s -X POST -H "Content-Type: application/json" -d '{}' \
   "https://api.outlayer.ai/wallet/v1/exit-link"
 # → {"api_key": "wk_…", "link": "<token>", "expires_at": 1767225600}
@@ -215,11 +217,19 @@ curl -s -X POST -H "Content-Type: application/json" -d '{}' \
 
 2. **Save `api_key`** — it is shown once — and give the user
    `https://app.outlayer.ai/exit?link=<link>`. A link from `testnet-api.outlayer.ai` is a testnet
-   link: the same page, with the network switched to testnet in the UI. Open it for them
-   rather than printing it.
-   Tell them what the page will ask: a registration fee paid once per account from their
-   NEAR account, a choice of the exit window, and a signature that creates the wallet.
-3. Poll until they are done — `401` until then, the address after:
+   link: the page asks the owner to switch to testnet when their wallet is on mainnet. Send it
+   to the owner directly; open it for them only when you share their browser. Say it so:
+
+   > "This link creates my OutLayer wallet with you as its owner: you can take its keys out
+   > of OutLayer yourself at any time. Open it, connect your NEAR account
+   > (`{owner account}`), register once as an owner (a 0.05 NEAR fee, not returned), choose
+   > the exit window and sign to create the wallet. {link}"
+
+   When a wallet contract follows (on-chain custody, `on-chain-custody.md`), add: "Do not set
+   a policy yet: my next link sets up the wallet contract, and then you set both of its
+   policies together. Reply with the NEAR account you signed with."
+3. Poll until they are done. Until then the key answers `401 invalid_api_key` ("Invalid or
+   revoked API key") — the expected answer while you wait; the address after:
 
 ```bash
 curl -s -H "Authorization: Bearer $API_KEY" \
