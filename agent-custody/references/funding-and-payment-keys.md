@@ -203,6 +203,15 @@ curl -s -X POST -H "Content-Type: application/json" \
 
 Response includes `payment_key` - save securely. Use via `X-Payment-Key` header for paid WASI calls.
 
+The response comes once the deposit's transaction is sent (`top_up_tx`). The
+key can spend the deposit once that top-up is final on chain and credited,
+usually within 15 s; until then a call answers `402` with `available=0`. Before
+the first call, poll the balance until `available` is above zero:
+
+```bash
+curl -s -H "X-Payment-Key: $PAYMENT_KEY" "https://api.outlayer.ai/payment-keys/balance"
+```
+
 ### Every key is a key you hold
 
 There is no keyless variant. A payment key always comes back as a string, and a
