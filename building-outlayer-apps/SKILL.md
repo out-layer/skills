@@ -14,7 +14,7 @@ OutLayer is a verifiable off-chain computation platform for NEAR. Your code runs
 
 | Task | Technology | Reference |
 |------|------------|-----------|
-| Backend computation (no HTTP) | WASI P1 | [wasi-tutorial.md](references/wasi-tutorial.md) |
+| Backend computation (no HTTP) | WASI P2 | [wasi-tutorial.md](references/wasi-tutorial.md) |
 | Backend with HTTP requests | WASI P2 | [wasi-tutorial.md](references/wasi-tutorial.md) |
 | NEAR contract calling OutLayer | Proxy contract | [proxy-contracts.md](references/proxy-contracts.md) |
 | Frontend wallet connection | wallet-selector | [frontend-wallet.md](references/frontend-wallet.md) |
@@ -42,18 +42,14 @@ OutLayer is a verifiable off-chain computation platform for NEAR. Your code runs
 
 ## WASI Module Development (Backend)
 
-### Choose Your Target
+### Build Target: `wasm32-wasip2`
 
-| Feature | WASI P1 | WASI P2 |
-|---------|---------|---------|
-| Target | `wasm32-wasip1` | `wasm32-wasip2` |
-| HTTP requests | No | Yes |
-| Binary size | ~100-200KB | ~500KB-1MB |
-| Use case | Simple computation | HTTP APIs, complex I/O |
+OutLayer compiles and runs WASI Preview 2 components only. Build every module for `wasm32-wasip2`.
 
-**Rule**: Use P1 unless you need HTTP.
+- A request or project with no `build_target` is built and run as `wasm32-wasip2`.
+- A WASI Preview 1 module (`wasm32-wasip1` or `wasm32-wasi`), or a request or project whose `build_target` is `wasm32-wasip1`/`wasm32-wasi`, is refused before it runs with a "not supported" error; nothing is charged. Rebuild for `wasm32-wasip2`.
 
-### Minimal WASI P1 Example
+### Minimal Example
 
 ```rust
 use serde::{Deserialize, Serialize};
@@ -80,10 +76,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ```bash
 # Build
-cargo build --target wasm32-wasip1 --release
+rustup target add wasm32-wasip2
+cargo build --target wasm32-wasip2 --release
 
 # Test
-echo '{"value":21}' | wasmtime target/wasm32-wasip1/release/my-app.wasm
+echo '{"value":21}' | wasmtime target/wasm32-wasip2/release/my-app.wasm
 ```
 
 **Full tutorial**: [references/wasi-tutorial.md](references/wasi-tutorial.md)
@@ -135,7 +132,7 @@ await wallet.signAndSendTransaction({
 - [Payment Keys](references/frontend-payment-keys.md)
 - [NEP-413 signing](references/frontend-nep413.md)
 
-## OutLayer SDK (WASI P2)
+## OutLayer SDK
 
 ```rust
 use outlayer::{env, storage};
@@ -233,7 +230,7 @@ text ends `failed` with `Failed to parse output as JSON`. Send
 
 | File | Content |
 |------|---------|
-| [wasi-tutorial.md](references/wasi-tutorial.md) | WASI P1/P2 development, I/O, SDK, pitfalls |
+| [wasi-tutorial.md](references/wasi-tutorial.md) | WASI (`wasm32-wasip2`) development, I/O, SDK, pitfalls |
 | [wasi-env-vars.md](references/wasi-env-vars.md) | All environment variables available in WASM |
 | [proxy-contracts.md](references/proxy-contracts.md) | NEAR contracts calling OutLayer |
 | [frontend-wallet.md](references/frontend-wallet.md) | Wallet-selector setup, transaction handling |

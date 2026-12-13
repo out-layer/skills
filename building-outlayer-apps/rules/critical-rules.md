@@ -54,12 +54,12 @@ const OUTLAYER_CONTRACT = 'outlayer.near';  // Don't do this!
 
 | What | Target | Build Command |
 |------|--------|---------------|
-| WASI Module | `wasm32-wasip1` / `wasm32-wasip2` | `cargo build --target wasm32-wasip1 --release` |
+| WASI Module | `wasm32-wasip2` (the only target) | `cargo build --target wasm32-wasip2 --release` |
 | NEAR Contract | `wasm32-unknown-unknown` | `cargo near build` |
 
 ```bash
 # WASI Module
-cargo build --target wasm32-wasip1 --release  # or wasip2
+cargo build --target wasm32-wasip2 --release  # the only WASI target; wasip1/wasi is refused
 
 # NEAR Contract (NEVER use raw cargo build!)
 cargo near build
@@ -100,11 +100,11 @@ pub struct MyType {
 Copy from working examples, don't use `cargo add`:
 
 ```toml
-# WASI P1/P2 - TESTED VERSIONS
+# WASI (wasm32-wasip2) - TESTED VERSIONS
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
-# WASI P2 only
+# HTTP client and OutLayer SDK
 wasi-http-client = "0.2"
 outlayer = "0.2"
 
@@ -219,7 +219,7 @@ cargo near build non-reproducible-wasm
 | Mistake | Fix |
 |---------|-----|
 | Hardcoded URLs | Use `.env` files |
-| Wrong build target | P1/P2 for WASI, `cargo near` for contracts |
+| Wrong build target | `wasm32-wasip2` for WASI, `cargo near` for contracts |
 | Missing `rust-toolchain.toml` | Add with `channel = "1.85.0"` |
 | Missing `stdout().flush()` | Always flush after print |
 | Raw action objects | Use `actionCreators` |

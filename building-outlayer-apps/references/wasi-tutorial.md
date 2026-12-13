@@ -1,17 +1,13 @@
 # WASI Development Tutorial
 
-## WASI P1 vs P2
+## Build Target: `wasm32-wasip2`
 
-| Feature | WASI P1 | WASI P2 |
-|---------|---------|---------|
-| Target | `wasm32-wasip1` | `wasm32-wasip2` |
-| HTTP requests | No | Yes |
-| Binary size | ~100-200KB | ~500KB-1MB |
-| Use case | Simple computation | HTTP APIs |
+OutLayer compiles and runs WASI Preview 2 components only. Build every module for `wasm32-wasip2`.
 
-**Rule**: Use P1 unless you need HTTP.
+- A request or project with no `build_target` is built and run as `wasm32-wasip2`.
+- A WASI Preview 1 module (`wasm32-wasip1` or `wasm32-wasi`), or a request or project whose `build_target` is `wasm32-wasip1`/`wasm32-wasi`, is refused before it runs with a "not supported" error; nothing is charged. Rebuild for `wasm32-wasip2`.
 
-## Quick Start: WASI P1
+## Quick Start: stdin/stdout
 
 ### Cargo.toml
 
@@ -69,14 +65,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ### Build & Test
 
 ```bash
-rustup target add wasm32-wasip1
-cargo build --target wasm32-wasip1 --release
+rustup target add wasm32-wasip2
+cargo build --target wasm32-wasip2 --release
 
-echo '{"name":"World"}' | wasmtime target/wasm32-wasip1/release/my-app.wasm
+echo '{"name":"World"}' | wasmtime target/wasm32-wasip2/release/my-app.wasm
 # Output: {"greeting":"Hello, World!"}
 ```
 
-## Quick Start: WASI P2 (with HTTP)
+## Quick Start: HTTP Requests
 
 ### Cargo.toml
 
@@ -145,7 +141,7 @@ cargo build --target wasm32-wasip2 --release
 
 ## OutLayer SDK
 
-For WASI P2, use the `outlayer` crate:
+Use the `outlayer` crate:
 
 ```toml
 [dependencies]
@@ -382,7 +378,7 @@ io::stdout().flush()?;  // Add this!
 
 ### "Failed to instantiate WASM module"
 
-Wrong target. Use `wasm32-wasip1` or `wasm32-wasip2`, not `wasm32-unknown-unknown`.
+Wrong target. Use `wasm32-wasip2`, not `wasm32-unknown-unknown`.
 
 ### Version errors
 

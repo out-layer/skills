@@ -324,7 +324,7 @@ wasm-tools print $W | grep -c 'outlayer.manifest'                               
 ```
 
 `wasmtime` alone cannot run it: the host functions exist only on an OutLayer
-worker. A `wasm32-wasip1` module that declares keys is refused.
+worker. A binary that is not a `wasm32-wasip2` component is refused.
 
 ## 8. Upload, deploy, call
 
@@ -352,7 +352,7 @@ runs", except the `type` and `secp256k1` rows:
 
 | Cause | What clears it |
 |---|---|
-| a `wasm32-wasip1` build declares keys | build for `wasm32-wasip2` |
+| a binary that is not a `wasm32-wasip2` component | build for `wasm32-wasip2` |
 | more than 3 encryption keys, a bad `path` or one declared twice, an unknown field (`type` included), a `bind` other than `project`/`wasm`, a `caller` other than `signer`/`predecessor` | fix `manifest.json`, publish a new version |
 | a `project` key on a run with no project | run it through its project |
 | a `wasm` key on a run through a project | run the wasm URL directly, or declare the key `project` |

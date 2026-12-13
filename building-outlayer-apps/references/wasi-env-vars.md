@@ -88,7 +88,7 @@ let block_height: Option<u64> = std::env::var("NEAR_BLOCK_HEIGHT")
 | Variable | When Set | Value |
 |----------|----------|-------|
 | `WALLET_ID` | If wallet_id in request header | Wallet public key (e.g. `ed25519:...`) |
-| `NEAR_RPC_PROXY_AVAILABLE` | WASI P2 only | `"1"` when RPC proxy is available |
+| `NEAR_RPC_PROXY_AVAILABLE` | If the RPC proxy is available | `"1"` |
 
 ## User Secrets
 
@@ -133,7 +133,7 @@ fn main() {
 
 ## Recommended: OutLayer SDK
 
-For WASI P2, prefer the SDK over raw env vars:
+Prefer the SDK over raw env vars:
 
 ```rust
 use outlayer::env;
