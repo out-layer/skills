@@ -200,7 +200,8 @@ outlayer secrets set '{"KEY":"val"}' --profile production
 outlayer secrets set --generate PROTECTED_MASTER_KEY:hex32
 outlayer secrets set '{"API_KEY":"sk-..."}' --generate PROTECTED_DB:hex64   # mixed
 
-# Generation types: hex16, hex32, hex64, ed25519, ed25519_seed, password, password:N
+# Generation types: hex16, hex32, hex64, ed25519, ed25519_seed, password, password:N (N = 1–1024)
+# At most 16 generated secrets per request
 
 # Access control
 outlayer secrets set '{"KEY":"val"}' --access allow-all                     # everyone who names it
