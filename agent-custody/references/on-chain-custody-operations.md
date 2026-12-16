@@ -58,7 +58,9 @@ token's own for a token). A token is its id inside NEAR Intents,
 | `cross_chain_withdraw` | `to`, `amount`, `token`, `chain` | A withdrawal to the address `to` on another chain through 1Click |
 
 A `call` to a NEAR Intents contract, to the keystore DAO contract or to the
-OutLayer contract, and a call of a method whose name starts with `w_execute_`,
+OutLayer contract, a call of a method whose name starts with `w_execute_`, and
+a call of a vault's parent-only method (`unilateral_initiate_recovery`,
+`finalize_recovery`, `unlocked_add_key`, `set_exit_window`) on any account
 are refused: use the
 kinds above for NEAR Intents.
 

@@ -8,6 +8,7 @@
 
 - **Gasless.** Signs a NEP-413 intent, the solver relay executes it; the wallet's implicit account needs no NEAR. This is the only withdraw endpoint — there is no on-chain `ft_withdraw` route.
   - **For `chain=near`, the `token` field picks what the recipient gets:** omitted / `near` / `native` (default) delivers **native NEAR** — intents.near unwraps your wNEAR (`native_withdraw` intent), and the receiver needs **no** storage. `nep141:wrap.near` (or any `nep141:<token>`) delivers that NEP-141 instead, and the receiver **must** have storage registered (use `/storage-deposit` first).
+  - **Limits:** either delivery spends the wallet's intents wNEAR, so the policy's limits, counters and `auto_up_to` read `nep141:wrap.near` for both — a `native` entry does not cover a withdrawal.
   - **Native-NEAR caveat:** the recipient account must already exist (or be a 64-char implicit account). Withdrawing native NEAR to a non-existent named account is rejected up front (the unwrapped wNEAR would otherwise be burned).
 
 ### Async mode — strongly recommended for cross-chain withdrawals
