@@ -96,6 +96,7 @@
 | Turn a key's balance into a subscription (`X-Payment-Key`, nonce ≥ 1) | POST | `/subscription/purchase` | - |
 | Which purchase step the wallet is on | GET | `/wallet/v1/subscription/purchase-info` | - |
 | Create payment key | POST | `/wallet/v1/create-payment-key` | on-chain |
+| Top up one of your own payment keys | POST | `/wallet/v1/payment-key/top-up` | on-chain |
 | Get address | GET | `/wallet/v1/address?chain={chain}` | - |
 | Get balance | GET | `/wallet/v1/balance?chain={chain}&token={token}` | - |
 | Get intents balance | GET | `/wallet/v1/balance?token={token}&source=intents` | - |

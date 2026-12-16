@@ -12,8 +12,8 @@ spent by the same calls, with nothing to top up in between.
 A subscription sits on one payment key, addressed by `owner` and `nonce`. Buy it
 for the key the agent already presents — **unless that key is the trial
 (`nonce` 0)**, which cannot be bought on. An agent on the trial creates a
-payment key (`POST /wallet/v1/create-payment-key`, nonce ≥ 1), funds it, and
-buys on that one.
+payment key (`POST /wallet/v1/create-payment-key`, nonce ≥ 1), funds it
+(`POST /wallet/v1/payment-key/top-up` adds more later), and buys on that one.
 
 There are two ways to pay, and both end in the same allowance on the same key.
 
@@ -87,7 +87,7 @@ event the contract emits, so it appears a moment after the transaction — read
 | Read the subscription | only with `X-Payment-Key` (`GET /subscription/status`); a `wk_` is refused |
 | Call a connector | only with `X-Payment-Key`; a `wk_` is `401 wk_is_not_a_payer` |
 | Turn the key's own balance into allowance — `POST /subscription/purchase` | Yes, **when the owner asked for a subscription** |
-| Put new money on a key | No — the owner or another payer sends it |
+| Put new money on a key | Yes, on its own keys — `POST /wallet/v1/payment-key/top-up`, held to the policy's `rules.execution_deposits`; on any other key the owner or another payer sends it |
 
 The purchase endpoint spends only money that is already on the key, which the
 agent could spend on calls anyway. It still changes what that money is: an

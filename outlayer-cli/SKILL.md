@@ -81,7 +81,8 @@ Login with `--wallet-key` calls `/wallet/v1/sign-message` to derive the account 
 |---------|------------------------------|
 | `outlayer deploy` | Routes `add_version`/`create_project` via `/wallet/v1/call` |
 | `outlayer run` (on-chain) | Routes `request_execution` via `/wallet/v1/call` |
-| `outlayer keys create/topup/delete` | Routes `store_secrets`/`ft_transfer_call`/`delete_payment_key` via `/wallet/v1/call` |
+| `outlayer keys create/delete` | Routes `store_secrets`/`delete_payment_key` via `/wallet/v1/call` |
+| `outlayer keys topup --usd` | Asks `POST /wallet/v1/payment-key/top-up` (the wallet builds the deposit, held to its policy's `rules.execution_deposits`) |
 | `outlayer secrets set/delete` | Routes `store_secrets`/`delete_secrets` via `/wallet/v1/call` |
 | `outlayer secrets update` | Signs NEP-413 via `/wallet/v1/sign-message`, then stores via `/wallet/v1/call` |
 | `outlayer earnings withdraw` | Routes `withdraw_developer_earnings` via `/wallet/v1/call` |

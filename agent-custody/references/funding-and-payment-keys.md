@@ -203,6 +203,52 @@ curl -s -X POST -H "Content-Type: application/json" \
 
 Response includes `payment_key` - save securely. Use via `X-Payment-Key` header for paid WASI calls.
 
+`initial_deposit_near` works on mainnet only (NEAR is swapped through NEAR
+Intents); on testnet use USDC.
+
+### Top up a key you already hold
+```bash
+curl -s -X POST -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $API_KEY" \
+  -d '{"nonce": 1, "amount_usdc": "5.00"}' \
+  "https://api.outlayer.ai/wallet/v1/payment-key/top-up"
+# → { "nonce": 1, "owner": "<your NEAR account>", "top_up_tx": "<tx hash>" }
+```
+
+`amount_near` instead of `amount_usdc` works on mainnet only. The key must be
+one of this wallet's own (`400` otherwise).
+
+Use this route (or `create-payment-key`) to fund your keys. It sends the
+deposit for you. Under an address whitelist the OutLayer contract has to be
+on the list: a top-up is a payment to it.
+
+**The owner can cap it.** Creating a key and topping one up are held to the
+policy's `rules.execution_deposits` (per transaction, hour, day, month, per
+token), apart from the spending limits. When either is refused, nothing was
+minted or sent. Read the `403 policy_denied` message — it says which rule:
+
+| The message says | What it means | What you do |
+|---|---|---|
+| `Execution deposit limit per transaction exceeded` | one deposit is above the cap | deposit less |
+| `Daily` / `Hourly` / `Monthly execution deposit limit exceeded` | the window is spent | wait for the window, or ask the owner |
+| `needs N approval(s) … a payment key is not funded through an approval` | the policy sends deposits to its approvers | ask the owner to add `execution_deposit` to `approval.excluded_types`; raising a cap does not help |
+| `Token '…' is not allowed by policy` | the token list leaves out the stablecoin (or NEAR) | ask the owner to allow the token |
+| `Transaction type 'execution_deposit' is not allowed` | the kinds list names neither `call` nor `execution_deposit` | ask the owner to allow `execution_deposit` |
+| `Address 'outlayer.near' is not in whitelist` (`outlayer.testnet` on testnet) | the address whitelist leaves out the OutLayer contract | ask the owner to add the contract to the list |
+
+Link the owner to `https://app.outlayer.ai/wallet?wallet={near_account_id}`.
+
+**While that cap is set, do not pay OutLayer with a contract call.** An
+`ft_transfer_call` naming the OutLayer contract as `receiver_id` (a key top-up,
+or `{"action":"deposit_balance"}` for `attached_usd`), any other call naming it
+as `receiver_id`, or `top_up_payment_key_with_near` through
+`POST /wallet/v1/call` answers `403 policy_denied` with "this wallet's policy
+caps deposits into OutLayer". Top up your own key through the route above
+instead. A `deposit_balance` (for `request_execution` with `attached_usd`) is
+not available under the cap: tell the owner, who removes
+`rules.execution_deposits` to allow it. Without the cap these calls work as
+before.
+
 The response comes once the deposit's transaction is sent (`top_up_tx`). The
 key can spend the deposit once that top-up is final on chain and credited,
 usually within 15 s; until then a call answers `402` with `available=0`. Before
