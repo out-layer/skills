@@ -205,7 +205,7 @@ body's field; `—` means the body has none.
 | 403 | `no_deposit` | — | `X-Attached-Deposit` on a trial or granted key → drop it, or pay from a funded key |
 | 400 | `trial_key_not_purchasable` | true | `POST /subscription/purchase` with the trial key → buy on a key with nonce ≥ 1 |
 | 403 | `grant_key_not_purchasable` | true | buying with an OutLayer grant → buy on a key you funded |
-| 400 | `max_per_call_exceeded` | — | the key's per-call ceiling is below the run's compute → another key, or less compute |
+| 400 | `max_per_call_exceeded` | — | the call's reservation (compute, deposit, fee) is above the key's `max_per_call`; a connector's compute is floored, so less compute does not help → a key with a higher or `"0"` (no) `max_per_call` |
 | 400 | `compute_limit_too_low` | — | `X-Compute-Limit` below the minimum the sentence names → raise it |
 | 429 | `rate_limit_exceeded` | — | too many calls on this key; no `Retry-After` → pause, then send slower |
 | 429 | `call_already_in_flight` | false | the subscription has a call in flight, the key has no money → wait for it (a synchronous call ends by its 90 s window even if you hung up on it), or fund the key |

@@ -206,7 +206,7 @@ policy. `status.policy` then reads `present: false` and the default's
 | `max_order_usd` | cap on one order's notional at the dearest price it can fill at: a buy at its limit (mark + slippage for a market buy), a sell at the higher of its limit and the market. Absent: no orders that open |
 | `max_daily_volume_usd` | cap per UTC day; an order counts when placed, a TP/SL at its trigger or limit + 10%. Absent: no orders that open |
 | `max_leverage` | cap on `leverage`. Absent: no `leverage`, so no orders that open |
-| `max_position_notional_usd` | cap on a coin's position after the order. Absent: no cap |
+| `max_position_notional_usd` | cap on a coin's exposure, judged when an order adding some is placed: the same-side position, resting non-reduce-only same-side orders (each at the dearer of its bound and this order's) and this order; an opposite position is not credited. Parallel orders see the same state, so `max_daily_volume_usd` bounds them. Absent: no cap |
 | `coins` | the coins you may trade. Absent or `["any"]`: every listed market |
 | `allow_deposit`, `max_deposit_usd` | `allow_deposit` is `false` unless set `true` — then `deposit_start` is refused. `max_deposit_usd` absent: no cap |
 | `allow_withdraw`, `withdraw_to` | `allow_withdraw` is `false` unless set `true` — then `withdraw_start` is refused. `withdraw_to` pins one destination (`intents`, `confidential` or a HyperCore `0x` address); absent: any destination |

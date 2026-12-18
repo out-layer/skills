@@ -93,7 +93,7 @@ grant works: [`references/connect.md`](references/connect.md).
 | `policy_mode` | `read_only` (no policy), `active`, or `broken` (a policy the connector cannot read: everything but `status` refuses; `policy_note` says why) |
 | `policy` | over HTTPS, the stored policy field by field, with `present`; on chain, only `present` and `sealed` — pass `reply_pubkey`, a secp256k1 public key in hex, and read `policy_sealed` |
 | `payment_methods_in_effect` | what the policy's rails resolve to (ACH when it names none) |
-| `budget` | with both amounts set: `monthly_limit_usd`, `spent_or_pending_usd`, `remaining_usd`, counted from Mercury's own ledger |
+| `budget` | with both amounts set and the paying account known: `account_id`, `monthly_limit_usd`, `spent_or_pending_usd`, `remaining_usd`, `counted_transactions`, `counted_pending_approvals`, `in_flight_usd`. The 30-day spend is Mercury's own ledger plus the payments in flight (`in_flight_usd`). Over HTTPS in the clear; on chain only `{"sealed": true}`, the whole budget sealed to `reply_pubkey` in `budget_sealed` — without `reply_pubkey`, only `{"sealed": false, "note": …}` |
 
 Check `remaining_usd` before planning a payment. Without a policy the
 connector is read-only; ask the owner to store one at the connect page.
@@ -228,11 +228,11 @@ Only an unpaid invoice can be cancelled, and it cannot be undone.
 
 | field | absent means | set means |
 |---|---|---|
-| `max_payment_usd` + `max_spend_usd_month` | **no payments at all** — both are needed | the largest single payment, and what you paid in a rolling 30 days, counted from Mercury's own ledger, plus every payment waiting for approval on the account |
+| `max_payment_usd` + `max_spend_usd_month` | **no payments at all** — both are needed | the largest single payment, and what you paid in a rolling 30 days, counted from Mercury's own ledger, plus every payment waiting for approval on the account, plus your payments in flight |
 | `allowed_recipients` | any payee saved in Mercury | only these recipient ids; a list here also makes `add_recipient` impossible |
 | `allow_new_recipients` | **off**: only payees already saved | `add_recipient` and inline payees allowed |
 | `payment_methods` | ACH only | only the rails named; a wire is never on unless named |
-| `account_id` | reads may use any account; payments only on a login with a single account | every operation uses this account only. The owner enters the account number from the Mercury dashboard |
+| `account_id` | reads may use any account; payments only on a login with a single account | every operation uses this account only: an `account_id` in the call naming another, and an invoice or approval request filed under another (`invoice_status`, `cancel_invoice`, `payment_status` by `request_id`), are refused; `invoices` lists only this account's. The owner enters the account number from the Mercury dashboard |
 | `allow_invoicing` | **off**: read invoices and render a document only | `send_invoice` and `cancel_invoice` allowed |
 | `allowed_operations` | every operation, subject to the rest | only these, reads included; `status` always answers |
 | `count_all_outgoing` | **off**: the budget counts only your payments | the budget counts every payment leaving the account, the people's included |

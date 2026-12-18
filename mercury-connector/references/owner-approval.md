@@ -35,9 +35,11 @@ The write answers
 `{"status": "awaiting_owner", "task_id": …, "task_hash": …, "link": …}` and
 nothing happens at the bank: no payment, no payee saved, no invoice, no
 cancellation. That is a success. The owner sees every value the bank will be
-sent — the amount, the rail, the account, the payee, the memo, the wire
-purpose, the budget before and after, the idempotency key — and the rule
-that asked. Give them `link` in a sentence that says what waits:
+sent — the amount, the rail, the account, the payee (a new one with its
+routing and account numbers; a saved one with the routing number and the
+account number's last four digits as Mercury's record of the payee holds
+them, its name marked as your words), the memo, the wire purpose, the budget
+before and after, the idempotency key — and the rule that asked. Give them `link` in a sentence that says what waits:
 
 > I prepared the payment of $120.50 to Acme Hosting by ACH; nothing is paid
 > until you approve it in your OutLayer inbox:

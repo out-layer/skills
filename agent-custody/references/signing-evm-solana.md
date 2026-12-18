@@ -13,7 +13,7 @@ curl -s -X POST -H "Authorization: Bearer $API_KEY" -H "Content-Type: applicatio
   "https://api.outlayer.ai/wallet/v1/evm/sign-typed-data"
 # → { "signature": "0x..(65 bytes)", "chain": "polygon", "wallet_id": "..." }
 ```
-Send the full `eth_signTypedData_v4` object; the digest is computed server-side (no client-supplied hash is trusted). Arbitrary EIP-712 structs work (including EIP-3009 `TransferWithAuthorization` and EIP-2612 `Permit`).
+Send the full `eth_signTypedData_v4` object; the digest is computed server-side (no client-supplied hash is trusted). Arbitrary EIP-712 structs work (including EIP-3009 `TransferWithAuthorization` and EIP-2612 `Permit`) within these bounds: `types` defines at most 64 struct types (`EIP712Domain` included) and at most 1024 fields across them; every struct type name, field name and field type is at most 256 bytes; and a struct names each field at most once. Past any of them the call answers `400 bad_request` with `Invalid EIP-712 typed data: …` naming the bound, before anything is hashed. It is terminal: the same payload is refused again, so send `types` with only the structs the message uses.
 
 **EIP-191 `personal_sign`** — e.g. deriving a venue CLOB API key:
 ```bash
