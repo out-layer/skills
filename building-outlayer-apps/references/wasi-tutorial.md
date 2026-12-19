@@ -149,7 +149,7 @@ The worker holds every run to these; the ones that trap end the run as failed.
 | Open connections | 16 at once, the lookups of their host names among them | the next request waits for one to end, within its own timeout; its name's lookup runs within that timeout too |
 | Response head (status line and headers) | 64 KiB; all of a run's heads together within its memory limit | refused with `HTTP-response-header-section-size` |
 | A `fields` resource you build (request headers, trailers) | 64 KiB, counting each name and value plus 32 bytes per name and 40 per value | `fields.from-list`, `set` or `append` traps |
-| One write to a request body | 1 MiB while the run's bodies not yet sent or still sending, counted at about 19.4 MiB each, fit its memory limit; 4 KiB past that. A body is counted until its connection ends: its response read to the end or dropped | — |
+| One write to a request body | 1 MiB while the run's bodies not yet sent or still sending, counted at about 19.4 MiB each, fit the run's 64 MiB budget for bodies (three at once); 4 KiB past that. A body is counted until its connection ends: its response read to the end or dropped | — |
 | A body before `outgoing-handler.handle` | 17 writes — up to 17 MiB, or 68 KiB past the budget. A `blocking-write-and-flush` (or `blocking-flush`) returns only once a write fits again, so 16 flushed writes go in | the next write waits for `handle`: a blocking write never returns, the run times out and is charged the whole instruction limit |
 | Live resources (requests, bodies, streams, fields, pollables) | 1,000 at once | the call that would make one more traps |
 
